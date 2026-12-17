@@ -6,4 +6,4 @@ roll construction; Black-76 options analytics with a delta-hedged
 volatility-premium study; and a tick-level microstructure backtester.
 """
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"

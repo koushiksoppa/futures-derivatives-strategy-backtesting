@@ -1,0 +1,16 @@
+# Optional: Databento DBN reader (fdsb.tick.databento) - exact versions tested with Python 3.11.9.
+# Install AFTER `pip install -e .`: databento pulls in pip-system-certs, whose startup hook breaks
+# later setuptools builds in the same venv (to reinstall the project afterwards, set
+# SETUPTOOLS_USE_DISTUTILS=stdlib for that one command).
+aiohappyeyeballs==2.7.1
+aiohttp==3.14.5
+aiosignal==1.4.0
+attrs==26.1.0
+databento==0.93.0
+databento-dbn==0.77.0
+frozenlist==1.8.0
+multidict==7.3.0
+pip_system_certs==5.3
+propcache==0.5.4
+yarl==1.25.1
+zstandard==0.26.0

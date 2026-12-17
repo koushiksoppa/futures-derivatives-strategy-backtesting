@@ -26,3 +26,21 @@ Thumbs.db
 .pytest_cache/
 .mypy_cache/
 .cache/
+# Generated synthetic tick data (reproducible via python -m fdsb tickengine)
+data/synthetic/
+
+# Packaging
+*.egg-info/
+build/
+dist/
+
+# Licensed / vendor market data - never committed
+data/raw/databento/
+data/normalized/
+data/manifests/
+tests/fixtures/databento/
+*.dbn
+*.dbn.zst
+
+# Broker data downloaded with the user's Kite credentials (licensed to the user) - never committed
+data/raw/kite/

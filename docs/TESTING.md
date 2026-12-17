@@ -1,0 +1,46 @@
+# Testing Guide (Windows PowerShell)
+
+```powershell
+cd futures-derivatives-strategy-backtesting      # your clone of the repository
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-databento.txt      # optional, AFTER pip install -e . : enables 4 Databento tests
+python scripts\fetch_databento_samples.py      # public Apache-2.0 samples -> git-ignored folder
+pytest -q                                      # full suite
+pytest -q -W default                           # same, showing warnings
+pytest tests\test_kite.py -v                   # one area
+```
+
+## Test files
+| File | Area |
+|---|---|
+| `test_fdsb.py` | daily engine accounting, negative prices, signal causality, Black-76 vs finite differences, rolls, tick generator |
+| `test_tick_engine.py` | event validation (timestamps, duplicates, invalid quotes), no-look-ahead fills, market/limit/partial fills, latency, slippage/fees, L3 book semantics, features, Parquet/DuckDB |
+| `test_simulation.py` | Monte Carlo reproducibility, bootstrap sampling, drawdowns, risk of ruin vs closed form, metric correctness |
+| `test_databento.py` | DBN mapping (hand-built + public fixtures), symbology, F_LAST gating, CLEAR, STATUS halts, stale/snapshot books, sessions/DST, registry, storage separation |
+| `test_trading_core.py` | review regressions (reversal under latency, previous-bar participation cap, midnight-crossing session, CME VWAP anchor, open-trade marking), candle validation, Zerodha charges (exact), risk limits and kill switch, orders, strategy causality and data requirements, candle backtester execution (fills, slippage, latency, partial fills, stops, flatten, roll, kill), train-only parameter selection |
+| `test_india.py` | Kite instrument dump (dated snapshots, lot-size change), expiry-aware selection and roll schedule, NSE sessions, Kite candle normalisation, contract series back-adjustment |
+| `test_kite.py` | review regressions (no retry of order calls, continuous only for day, consumer errors isolated, malformed packets skipped, reconnect cap, status callbacks), credentials masking, REST headers / chunking / errors / retries / rate limit / checksum (mocked HTTP), WebSocket binary parsing (byte-packed fixtures), reconnect / backoff / re-subscribe / stale detection (fake WebSocket), live-broker guard, order mapping |
+| `test_paper.py` | review regressions (disconnect / gap suspends decisions, reproducible replay log), bar builder, paper broker latency / depth / partial / limit / stop, LIVE refused, session filter, flatten, kill file, daily-loss kill, error kill, JSONL log, paper-vs-backtest decision parity |
+
+## Fixtures
+* **Hand-built:** small frames with known answers (all files). Kite instrument dumps in
+  `test_india.py` are hand-built in the documented column layout, not Zerodha data.
+* **Public Databento samples:** fetched by script, never committed. Tests skip with an
+  instruction if they are absent.
+* **Synthetic:** the generator in `fdsb.microstructure.ticks` (labelled).
+* **Real public snapshot:** `data/raw/yahoo/IDX_NSEI_1d.csv`, used by one test that skips if
+  it is absent.
+
+## End-to-end runs
+```powershell
+python -m fdsb all        # every pipeline, ~15 minutes, writes reports/*.md
+python -m fdsb india      # NIFTY / ES candle strategies (~20 s)
+python -m fdsb paper      # paper-trading demo (~20 s)
+```
+
+## Fresh-environment check
+```powershell
+python -m venv $env:TEMP\fdsb_check ; & "$env:TEMP\fdsb_check\Scripts\Activate.ps1"
+pip install -r requirements-lock.txt ; pip install -e . --no-deps
+pytest -q
+```

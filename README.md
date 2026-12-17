@@ -1,6 +1,28 @@
 # Futures & Derivatives Strategy Backtesting
 
-An event-driven backtesting and research framework for **futures and options on futures**.
+A futures research, backtesting and **paper-trading** platform for two markets:
+**CME E-mini S&P 500 (ES)** via Databento GLBX.MDP3, and **NSE NIFTY 50 futures** via Zerodha
+Kite Connect. Market-specific adapters feed a shared engine: one strategy interface, one risk
+manager, one order model and one evaluation protocol. Live trading is disabled.
+
+> **Status (honest summary).** The research engines, strategies, risk management, Monte Carlo,
+> paper trading and both market adapters are implemented and covered by 150 tests. Results so
+> far use real **public** data (Yahoo Finance daily and 5-minute, including a NIFTY *index*
+> proxy) and clearly labelled **synthetic** tick data. No licensed Databento tick data and no
+> Kite credentials were available, so the CME tick loader is verified on Databento's public
+> sample records only, and the Kite adapter against mocked responses only. No strategy shows a
+> statistically convincing out-of-sample edge (see results 9).
+
+**Documentation:**
+[Architecture](docs/ARCHITECTURE.md) | [Data provenance](docs/DATA_PROVENANCE.md) |
+[CME integration](docs/CME_INTEGRATION.md) | [NSE integration](docs/NSE_INTEGRATION.md) |
+[Kite setup](docs/KITE_SETUP.md) | [Strategies](docs/STRATEGY_METHODOLOGY.md) |
+[Backtesting](docs/BACKTESTING_METHODOLOGY.md) | [Risk](docs/RISK_MANAGEMENT.md) |
+[Testing](docs/TESTING.md) | [Paper trading](docs/PAPER_TRADING.md) |
+[Limitations](docs/KNOWN_LIMITATIONS.md) | [Tick engine](docs/TICK_ENGINE.md) |
+[Interview preparation](docs/INTERVIEW_PREPARATION.md)
+
+The original research framework for **futures and options on futures** is event-driven.
 It simulates trading at the level of individual contracts (multipliers, tick sizes, commissions,
 slippage, market impact, daily variation margin, margin limits) and uses that engine to study
 four strategy families:
@@ -13,6 +35,28 @@ four strategy families:
    with daily Greek P&L attribution
 4. **Tick-by-tick microstructure**: order-book imbalance signals, latency and fee sensitivity,
    time/tick/volume/dollar bars
+
+Since v1.1 / v2.0 it also includes:
+
+5. **An event-driven tick-by-tick engine** (`fdsb.tick`): standard L1 / L2 (MBP-N) / L3 (MBO)
+   event schema, data validation, Parquet + DuckDB storage, market and limit orders, multi-level
+   depth consumption, partial fills, five-stage order timestamps, latency, slippage and fees
+6. **Monte Carlo and statistical risk simulation** (`fdsb.simulation`): trade-sequence Monte
+   Carlo, risk of ruin, moving / stationary block bootstrap confidence intervals, and execution
+   stress testing
+
+7. **CME Databento integration** (`fdsb.tick.databento`): DBN loader for mbp-10, trades, mbo,
+   definition, statistics and status; F_LAST packet gating, CLEAR / STATUS / snapshot handling,
+   CME L3 semantics, dated symbology, CME sessions
+8. **NSE adapter and Zerodha Kite Connect** (`fdsb.india`, `fdsb.brokers.kite`): dated instrument
+   master, expiry-aware contract selection and explicit rolls, NSE sessions, Zerodha charges,
+   Kite REST (historical with OI, instruments, quotes), a WebSocket ticker (binary parser,
+   reconnects) and a guarded live broker
+9. **Candle strategies with chronological evaluation** (`fdsb.trading`): MA crossover, momentum,
+   mean reversion, VWAP reversion and depth imbalance; train / validation / test protocol, risk
+   manager with kill switch, sensitivity analysis
+10. **Paper trading** (`fdsb.trading.paper`): the same strategy and risk path as the backtester,
+    a depth-aware paper broker, JSONL execution log and kill switch. PAPER mode only.
 
 It also covers **contract roll mechanics** (back-adjusted and ratio-adjusted continuous
 contracts) and shows why naive continuous series produce misleading backtests.
@@ -46,18 +90,49 @@ contracts) and shows why naive continuous series produce misleading backtests.
   contract, with an instrument diversification multiplier). The whole book is scaled down if
   initial margin would exceed 50% of equity, and a 10% position buffer suppresses small trades.
 
-## Quick start
+## Quick start (Windows PowerShell)
+
+Tested on **Python 3.11.9**.
+
+```powershell
+cd futures-derivatives-strategy-backtesting   # your clone of the repository
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-lock.txt
+pip install -e . --no-deps
+pip install -r requirements-databento.txt   # optional (after -e): Databento reader
+python scripts\fetch_databento_samples.py  # optional: public Apache-2.0 samples for 4 tests
+pytest -q                                   # 150 tests
+python -m fdsb india                        # NIFTY vs ES candle strategies  -> reports\india_nifty_strategies.md
+python -m fdsb paper                        # paper-trading demo (synthetic) -> reports\paper_trading_demo.md
+python -m fdsb all                          # every report (~13 minutes)
+```
+
+Equivalent POSIX commands:
 
 ```bash
-pip install -e .              # or: pip install -r requirements.txt
-python -m fdsb trend          # multi-asset trend following
+python -m venv .venv
+source .venv/bin/activate                 # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements-lock.txt      # exact, tested dependency versions
+pip install -e . --no-deps                # makes `python -m fdsb` importable
+```
+
+`requirements.txt` / `pyproject.toml` hold minimum versions (`pip install -e ".[dev]"` resolves
+them yourself). Without the editable install, prefix commands with `PYTHONPATH=src`.
+
+```bash
+python -m fdsb trend          # multi-asset trend following                (~30 s)
 python -m fdsb spreads        # inter-market spreads
 python -m fdsb options        # volatility risk premium (Black-76)
-python -m fdsb ticks          # tick-level microstructure
+python -m fdsb ticks          # tick-level microstructure (vectorised study)
 python -m fdsb rolls          # continuous-contract construction
-python -m fdsb all            # everything -> reports/*.md  (~30 s)
-python -m fdsb download       # refresh the data snapshot
-pytest                        # 17 unit tests
+python -m fdsb tickengine     # event-driven tick backtest, features, latency (~5 min)
+python -m fdsb montecarlo     # Monte Carlo, bootstrap, execution stress     (~8 min; run tickengine first)
+python -m fdsb all            # everything above, in order -> reports/*.md (~15 min)
+python -m fdsb download       # refresh the daily data snapshot
+python -m fdsb india          # NIFTY 50 vs ES candle strategies (~15 s)
+python -m fdsb paper          # paper-trading demo on synthetic Kite-format ticks (~20 s)
+pytest                        # 150 tests (4 need the public Databento fixtures - see below)
 ```
 
 ---
@@ -150,6 +225,108 @@ dislocations. Rebuilding on back-adjusted per-contract data is the obvious next 
 
 ---
 
+### 6. Event-driven tick engine (synthetic order book, out of sample)
+
+Four 2-hour synthetic sessions (596k MBP-5 quote and trade events, labelled `synthetic=True`).
+Strategy parameters were chosen on session 1; sessions 2-4 are out of sample. The strategy
+trades the EWMA of L1 order-book imbalance, 1 ES contract, $2/contract/side.
+
+| | Taker (market orders) | Maker (join touch, limit) |
+|---|---|---|
+| Round trips | 1,263 | 975 |
+| Net P&L | $19,790 | $9,838 |
+| Win rate / profit factor | 57.9% / 1.62 | 53.5% / 1.36 |
+| Fees | $5,054 | $3,900 |
+| Limit-order fill ratio | - | 50.3% |
+
+| Order latency | 0-1 ms | 100 ms | 500 ms | 1 s |
+|---|---|---|---|---|
+| Net P&L (taker) | $19,790 | $16,488 | $12,345 | $6,138 |
+
+Out of sample, L1 imbalance has a 5-second rank IC of 0.26 against the future mid change. The
+edge exists **by construction** of the generator, so these numbers verify the engine and the
+workflow; they are not evidence of a real-market edge. Every fill records `ts_event`,
+`ts_observe`, `ts_submit`, `ts_arrival` and `ts_exec`. See
+[reports/tick_engine.md](reports/tick_engine.md) and [docs/TICK_ENGINE.md](docs/TICK_ENGINE.md).
+
+### 7. Monte Carlo and statistical risk
+
+* **Block bootstrap on real data.** The trend system's Sharpe of 0.33 (3,507 daily returns) has a
+  95% stationary-bootstrap interval of **-0.15 to 0.83**, and 9.3% of resamples have a Sharpe at
+  or below zero. Its -41% max drawdown has an interval of -67% to -25%. Fourteen years of data
+  cannot statistically separate this system from zero skill, which a single backtest number
+  hides.
+* **Trade-sequence Monte Carlo** (synthetic taker trades, $50k capital, 10,000 paths). The
+  5th-percentile terminal P&L is $14.7k and the 95th-percentile drawdown is -$1.6k. Adding one
+  extra tick of cost per round trip raises the probability of ending with a loss from 0% to
+  9.9%. Risk of ruin, defined as touching a 30% loss, is 0% in every case.
+* **Execution stress** (synthetic session 2). One tick of extra slippage, or a spread 1 tick
+  wider, turns +$8.8k into -$1.7k. 15 of 20 random degraded-execution scenarios lose money. The
+  edge is thinner than the spread.
+
+See [reports/monte_carlo_risk.md](reports/monte_carlo_risk.md).
+
+### 8. Real ES tick-data integration (CME Globex MDP 3.0 via Databento): Phase 1
+
+`fdsb.tick.databento` reads Databento DBN files (mbp-10, trades, mbo, definition,
+statistics, status) for individual ES expiries into the tick schema. It preserves exchange
+and capture timestamps, venue sequence numbers, instrument ids with dated symbology, flags,
+contract expiry and CME trade dates. The engine never acts on half-applied exchange events
+(F_LAST), handles book clears and trading halts, and refuses stale books. Real and synthetic
+data are stored and replayed separately.
+
+**Status:** the loader is verified only for format compatibility, on Databento's public
+sample records (ESH1, 2020-12-28). No licensed ES dataset has been ingested, so there is no
+real-market tick validation yet. Licensed data is never committed. To run the fixture tests,
+and for the free cost-quote procedure:
+
+```bash
+pip install -r requirements-databento.txt   # after pip install -e . (see note in that file)
+python scripts/fetch_databento_samples.py      # public Apache-2.0 samples -> git-ignored folder
+pytest tests/test_databento.py
+```
+
+Details: [docs/DATA_PROVENANCE.md](docs/DATA_PROVENANCE.md).
+
+### 9. NIFTY 50 vs CME ES: candle strategies (real public data, net of costs)
+
+Daily bars 2010-2026. Parameters chosen on **train** (2010-2018) only, checked on
+**validation** (2019-2021), reported once on **test** (2022-2026). Volatility-targeted lot
+sizing; Zerodha charges (NIFTY) or $2/contract (ES); slippage and spread assumptions; risk
+limits with a drawdown kill switch. NIFTY uses the **cash index as a futures proxy**.
+
+| Test-period Sharpe | MA crossover | Momentum | Mean reversion | Buy & hold |
+|---|---|---|---|---|
+| NIFTY 50 (index proxy) | 0.63 | 0.13 | 0.37 | **0.65** |
+| CME ES (front month) | **0.71** | 0.67 | 0.00 | 0.52 |
+
+* **NIFTY (index proxy):** no strategy beats buy & hold.
+* **ES:** trend strategies edge buy & hold, but on only 8-25 trades.
+* **Uncertainty:** for the NIFTY (index proxy) momentum strategy, the 95% stationary-bootstrap
+  interval on test Sharpe is **-0.96 to +1.20**.
+* **Conclusion:** none of these differences is statistically meaningful.
+* **Robustness:** sensitivity tables (fixed 5-lot sizing, to isolate one variable) show
+  returns falling monotonically with slippage and charges.
+* **Intraday VWAP reversion:** real ES and NIFTYBEES 5-minute data, ~60 sessions, VWAP reset at
+  each session open (17:00 CT for CME, 09:15 IST for NSE). It **loses money out of sample** in
+  both markets. ES is barely positive in train (Sharpe 0.84, profit factor 1.04), then negative in
+  validation (-6.9) and test (-9.6). NIFTYBEES is negative in every period (test -4.6).
+* **Monte Carlo (NIFTY proxy momentum, test trades + open position, from test-start equity):**
+  45.7% probability of a loss and 17.1% probability of touching -30%.
+
+Full tables, train/validation/test, Monte Carlo and monthly returns:
+[reports/india_nifty_strategies.md](reports/india_nifty_strategies.md).
+
+### 10. Paper trading (synthetic ticks, PAPER mode)
+
+* **Path tested:** Kite-format ticks (5-level depth) -> bar builder -> same strategy and risk
+  path as the backtester -> depth-aware paper broker with 50 ms latency -> JSONL log.
+* **Demo:** two synthetic sessions, 20 paper fills, no new entries from the 15:20 cut-off, flat at session end, no live orders
+  possible.
+* **Next step:** with Kite credentials the same trader runs on the live WebSocket feed (still
+  paper execution). See [docs/PAPER_TRADING.md](docs/PAPER_TRADING.md) and
+  [reports/paper_trading_demo.md](reports/paper_trading_demo.md).
+
 ## Data and limitations
 
 * `data/raw/futures_*.csv`: daily OHLCV for 19 front-month futures from Yahoo Finance (2010-2026).
@@ -160,7 +337,11 @@ dislocations. Rebuilding on back-adjusted per-contract data is the obvious next 
 * Margins in `contracts.py` are indicative round numbers.
 * The options study uses VIX-derived implied vol and the index level as the underlying, not
   traded option quotes. Assumptions are parameters, and their sensitivity is reported.
-* Tick data is synthetic (see above).
+* Tick data is synthetic (see above). The tick engine does not model queue position, hidden
+  liquidity or the impact of our own trades on later prices; replayed snapshots do not know
+  about our orders (see [docs/TICK_ENGINE.md](docs/TICK_ENGINE.md)).
+* Monte Carlo trade resampling assumes independent trades; stress-test ranges are assumptions,
+  not calibrated probabilities.
 
 ## Project structure
 
@@ -173,12 +354,36 @@ src/fdsb/
 ├── strategies/               # vol-target sizing, EWMA trend ensemble, Donchian, spread mean reversion
 ├── options/                  # Black-76 price/Greeks/implied vol, short-straddle VRP study
 ├── microstructure/           # tick generator/loader, bar sampling, imbalance strategy + latency sweep
-├── analytics/metrics.py      # Sharpe, Sortino, Calmar, VaR/CVaR, crisis-period analysis
+├── tick/                     # tick-by-tick engine
+│   ├── schema.py             #   standard L1/L2/L3 event schema + vendor provenance columns
+│   ├── databento.py          #   Databento DBN (CME MDP 3.0) loader, field mapping, ingestion
+│   ├── instruments.py        #   dated definitions, symbology, front-month rule
+│   ├── sessions.py           #   CME trade date and session phases (America/Chicago)
+│   ├── storage.py            #   real / synthetic separated Parquet store + manifests
+│   ├── validation.py         #   timestamp normalisation, duplicates, ordering, invalid quotes
+│   ├── io.py                 #   Parquet, DuckDB, CSV ingestion, labelled synthetic adapter
+│   ├── book.py               #   L3 market-by-order reconstruction (CME semantics) -> MBP-N
+│   ├── engine.py             #   event loop, market/limit orders, latency, fills, accounting
+│   ├── features.py           #   spread, microprice, imbalance, OFI, trade flow, realized vol
+│   ├── research.py           #   chronological predictive-power evaluation
+│   └── strategies.py         #   order-book imbalance strategy (taker / maker)
+├── simulation/               # monte_carlo.py, bootstrap.py, execution_stress.py
+├── trading/                  # market-agnostic core: contracts, candles, costs, orders, risk,
+│                             #   bar strategies, candle backtester, evaluation, paper trading, replay
+├── india/                    # NSE: Kite instrument master, sessions, Kite candles, contract series, proxies
+├── brokers/kite/             # Kite Connect: credentials, REST, WebSocket ticker, guarded live broker
+├── analytics/metrics.py      # CAGR, Sharpe, Sortino, Calmar, drawdown, VaR/CVaR, win rate, profit factor
 ├── reporting/                # charts + markdown reports
-├── pipelines.py              # end-to-end studies
+├── pipelines.py              # end-to-end studies (daily data)
+├── pipelines_tick.py         # tick engine + Monte Carlo studies
+├── pipelines_india.py        # NIFTY / ES candle strategies, paper-trading demo
 └── __main__.py               # CLI
-tests/test_fdsb.py            # engine accounting, causality, Black-76 vs finite differences, rolls, ticks
-reports/                      # generated reports and figures
+tests/                        # 150 tests: engines, causality, Black-76, rolls, tick engine, simulation,
+                              #   Databento, trading core, NSE adapter, Kite (mocked), paper trading
+scripts/                      # fetch public Databento samples, free cost quotation
+docs/TICK_ENGINE.md           # design notes: framework choice, schema, fill model, limitations
+docs/DATA_PROVENANCE.md       # data sources, licensing, real/synthetic separation, ingestion
+reports/                      # generated reports and figures (reports/data = cached tick results)
 ```
 
 ## Related
