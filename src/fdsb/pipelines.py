@@ -292,7 +292,12 @@ def run_rolls():
     return path
 
 
+from fdsb.pipelines_tick import run_tick_engine, run_monte_carlo  # noqa: E402
+from fdsb.pipelines_india import run_india, run_paper_demo  # noqa: E402
+
 PIPELINES = {
     "trend": run_trend, "spreads": run_spreads, "options": run_options,
     "ticks": run_ticks, "rolls": run_rolls,
+    "tickengine": run_tick_engine, "montecarlo": run_monte_carlo,   # montecarlo needs tickengine
+    "india": run_india, "paper": run_paper_demo,
 }

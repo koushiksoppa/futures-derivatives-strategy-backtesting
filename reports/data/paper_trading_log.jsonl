@@ -1,0 +1,189 @@
+{"event": "bar", "ts_event": 1772423100000000000, "close": 25001.45, "volume": 25335.0}
+{"event": "bar", "ts_event": 1772423400000000000, "close": 25000.15, "volume": 25005.0}
+{"event": "bar", "ts_event": 1772423700000000000, "close": 24999.65, "volume": 24135.0}
+{"event": "bar", "ts_event": 1772424000000000000, "close": 24998.600000000002, "volume": 21720.0}
+{"event": "bar", "ts_event": 1772424300000000000, "close": 25000.65, "volume": 21540.0}
+{"event": "bar", "ts_event": 1772424600000000000, "close": 25000.05, "volume": 21840.0}
+{"event": "bar", "ts_event": 1772424900000000000, "close": 25002.0, "volume": 20295.0}
+{"event": "bar", "ts_event": 1772425200000000000, "close": 25000.75, "volume": 19290.0}
+{"event": "bar", "ts_event": 1772425500000000000, "close": 25000.7, "volume": 18690.0}
+{"event": "bar", "ts_event": 1772425800000000000, "close": 25001.800000000003, "volume": 18120.0}
+{"event": "bar", "ts_event": 1772426100000000000, "close": 25001.2, "volume": 17205.0}
+{"event": "bar", "ts_event": 1772426400000000000, "close": 25001.25, "volume": 18555.0}
+{"event": "bar", "ts_event": 1772426700000000000, "close": 25004.05, "volume": 15870.0}
+{"event": "bar", "ts_event": 1772427000000000000, "close": 25004.600000000002, "volume": 13215.0}
+{"event": "bar", "ts_event": 1772427300000000000, "close": 25003.300000000003, "volume": 12945.0}
+{"event": "bar", "ts_event": 1772427600000000000, "close": 25003.100000000002, "volume": 13695.0}
+{"event": "bar", "ts_event": 1772427900000000000, "close": 25003.300000000003, "volume": 12705.0}
+{"event": "bar", "ts_event": 1772428200000000000, "close": 25002.65, "volume": 13740.0}
+{"event": "bar", "ts_event": 1772428500000000000, "close": 25002.4, "volume": 9450.0}
+{"event": "bar", "ts_event": 1772428800000000000, "close": 25003.0, "volume": 10035.0}
+{"event": "bar", "ts_event": 1772429100000000000, "close": 25002.350000000002, "volume": 9540.0}
+{"event": "bar", "ts_event": 1772429400000000000, "close": 25001.100000000002, "volume": 9960.0}
+{"event": "bar", "ts_event": 1772429700000000000, "close": 25002.15, "volume": 10290.0}
+{"event": "bar", "ts_event": 1772430000000000000, "close": 25005.2, "volume": 9240.0}
+{"event": "order_submitted", "order_id": 1, "side": -1, "lots": 1.0, "tag": "entry"}
+{"event": "fill", "order_id": 1, "side": -1, "lots": 1.0, "price": 25005.35, "fees": 873.2911700062499, "ts_decision": 1772430300139792321, "ts_exec": 1772430300735585271, "tag": "entry"}
+{"event": "bar", "ts_event": 1772430300000000000, "close": 25004.15, "volume": 8400.0}
+{"event": "bar", "ts_event": 1772430600000000000, "close": 25004.550000000003, "volume": 7245.0}
+{"event": "bar", "ts_event": 1772430900000000000, "close": 25004.850000000002, "volume": 7740.0}
+{"event": "bar", "ts_event": 1772431200000000000, "close": 25004.65, "volume": 7410.0}
+{"event": "bar", "ts_event": 1772431500000000000, "close": 25005.4, "volume": 8040.0}
+{"event": "bar", "ts_event": 1772431800000000000, "close": 25004.55, "volume": 7845.0}
+{"event": "bar", "ts_event": 1772432100000000000, "close": 25004.65, "volume": 8040.0}
+{"event": "bar", "ts_event": 1772432400000000000, "close": 25005.0, "volume": 6930.0}
+{"event": "bar", "ts_event": 1772432700000000000, "close": 25003.65, "volume": 6045.0}
+{"event": "order_submitted", "order_id": 2, "side": 1, "lots": 1.0, "tag": "exit"}
+{"event": "fill", "order_id": 2, "side": 1, "lots": 1.0, "price": 25003.7, "fees": 93.1196623875, "ts_decision": 1772433003296509606, "ts_exec": 1772433004233995075, "tag": "exit"}
+{"event": "bar", "ts_event": 1772433000000000000, "close": 25004.65, "volume": 7140.0}
+{"event": "bar", "ts_event": 1772433300000000000, "close": 25004.0, "volume": 6540.0}
+{"event": "bar", "ts_event": 1772433600000000000, "close": 25005.7, "volume": 7320.0}
+{"event": "bar", "ts_event": 1772433900000000000, "close": 25006.0, "volume": 4590.0}
+{"event": "bar", "ts_event": 1772434200000000000, "close": 25008.4, "volume": 5835.0}
+{"event": "order_submitted", "order_id": 3, "side": -1, "lots": 1.0, "tag": "entry"}
+{"event": "fill", "order_id": 3, "side": -1, "lots": 1.0, "price": 25008.35, "fees": 873.3931111312501, "ts_decision": 1772434500333635174, "ts_exec": 1772434500575484316, "tag": "entry"}
+{"event": "bar", "ts_event": 1772434500000000000, "close": 25007.95, "volume": 6015.0}
+{"event": "bar", "ts_event": 1772434800000000000, "close": 25008.100000000002, "volume": 6630.0}
+{"event": "bar", "ts_event": 1772435100000000000, "close": 25007.0, "volume": 7260.0}
+{"event": "bar", "ts_event": 1772435400000000000, "close": 25008.4, "volume": 6525.0}
+{"event": "bar", "ts_event": 1772435700000000000, "close": 25007.850000000002, "volume": 6240.0}
+{"event": "bar", "ts_event": 1772436000000000000, "close": 25007.100000000002, "volume": 6360.0}
+{"event": "bar", "ts_event": 1772436300000000000, "close": 25007.600000000002, "volume": 6690.0}
+{"event": "bar", "ts_event": 1772436600000000000, "close": 25005.850000000002, "volume": 6360.0}
+{"event": "order_submitted", "order_id": 4, "side": 1, "lots": 1.0, "tag": "exit"}
+{"event": "fill", "order_id": 4, "side": 1, "lots": 1.0, "price": 25006.0, "fees": 93.12605725, "ts_decision": 1772436901292723511, "ts_exec": 1772436902183693583, "tag": "exit"}
+{"event": "bar", "ts_event": 1772436900000000000, "close": 25007.100000000002, "volume": 6870.0}
+{"event": "bar", "ts_event": 1772437200000000000, "close": 25006.9, "volume": 7920.0}
+{"event": "bar", "ts_event": 1772437500000000000, "close": 25006.25, "volume": 6975.0}
+{"event": "bar", "ts_event": 1772437800000000000, "close": 25007.0, "volume": 7155.0}
+{"event": "bar", "ts_event": 1772438100000000000, "close": 25007.600000000002, "volume": 8385.0}
+{"event": "bar", "ts_event": 1772438400000000000, "close": 25006.45, "volume": 8955.0}
+{"event": "bar", "ts_event": 1772438700000000000, "close": 25005.750000000004, "volume": 10035.0}
+{"event": "bar", "ts_event": 1772439000000000000, "close": 25005.600000000002, "volume": 10230.0}
+{"event": "bar", "ts_event": 1772439300000000000, "close": 25007.050000000003, "volume": 9150.0}
+{"event": "bar", "ts_event": 1772439600000000000, "close": 25007.0, "volume": 10230.0}
+{"event": "bar", "ts_event": 1772439900000000000, "close": 25008.0, "volume": 10395.0}
+{"event": "bar", "ts_event": 1772440200000000000, "close": 25009.850000000002, "volume": 9405.0}
+{"event": "order_submitted", "order_id": 5, "side": -1, "lots": 1.0, "tag": "entry"}
+{"event": "fill", "order_id": 5, "side": -1, "lots": 1.0, "price": 25009.9, "fees": 873.4457807125001, "ts_decision": 1772440501591944651, "ts_exec": 1772440502504487610, "tag": "entry"}
+{"event": "bar", "ts_event": 1772440500000000000, "close": 25011.3, "volume": 11910.0}
+{"event": "bar", "ts_event": 1772440800000000000, "close": 25011.2, "volume": 15240.0}
+{"event": "bar", "ts_event": 1772441100000000000, "close": 25011.05, "volume": 14745.0}
+{"event": "bar", "ts_event": 1772441400000000000, "close": 25010.100000000002, "volume": 14550.0}
+{"event": "bar", "ts_event": 1772441700000000000, "close": 25010.15, "volume": 15420.0}
+{"event": "bar", "ts_event": 1772442000000000000, "close": 25012.600000000002, "volume": 14805.0}
+{"event": "order_submitted", "order_id": 6, "side": 1, "lots": 1.0, "tag": "stop"}
+{"event": "fill", "order_id": 6, "side": 1, "lots": 1.0, "price": 25014.65, "fees": 93.15010749375, "ts_decision": 1772442396742209712, "ts_exec": 1772442396999642825, "tag": "stop"}
+{"event": "bar", "ts_event": 1772442300000000000, "close": 25012.600000000002, "volume": 17385.0}
+{"event": "order_submitted", "order_id": 7, "side": -1, "lots": 1.0, "tag": "entry"}
+{"event": "fill", "order_id": 7, "side": -1, "lots": 1.0, "price": 25012.65, "fees": 873.5392267437501, "ts_decision": 1772442600361378507, "ts_exec": 1772442600571472452, "tag": "entry"}
+{"event": "bar", "ts_event": 1772442600000000000, "close": 25014.75, "volume": 18120.0}
+{"event": "bar", "ts_event": 1772442900000000000, "close": 25016.300000000003, "volume": 18015.0}
+{"event": "bar", "ts_event": 1772443200000000000, "close": 25016.350000000002, "volume": 18705.0}
+{"event": "bar", "ts_event": 1772443500000000000, "close": 25014.9, "volume": 18975.0}
+{"event": "bar", "ts_event": 1772443800000000000, "close": 25013.2, "volume": 18795.0}
+{"event": "bar", "ts_event": 1772444100000000000, "close": 25014.0, "volume": 21735.0}
+{"event": "bar", "ts_event": 1772444400000000000, "close": 25015.350000000002, "volume": 21720.0}
+{"event": "order_submitted", "order_id": 8, "side": 1, "lots": 1.0, "tag": "stop"}
+{"event": "fill", "order_id": 8, "side": 1, "lots": 1.0, "price": 25018.05, "fees": 93.15956076875, "ts_decision": 1772444923880758053, "ts_exec": 1772444924019334916, "tag": "stop"}
+{"event": "bar", "ts_event": 1772444700000000000, "close": 25017.950000000004, "volume": 24660.0}
+{"event": "bar", "ts_event": 1772445000000000000, "close": 25016.7, "volume": 23910.0}
+{"event": "bar", "ts_event": 1772445300000000000, "close": 25014.550000000003, "volume": 22530.0}
+{"event": "order_submitted", "order_id": 9, "side": -1, "lots": 1.0, "tag": "entry"}
+{"event": "fill", "order_id": 9, "side": -1, "lots": 1.0, "price": 25014.6, "fees": 873.605488475, "ts_decision": 1772509500286962885, "ts_exec": 1772509500378682369, "tag": "entry"}
+{"event": "bar", "ts_event": 1772509500000000000, "close": 25015.600000000002, "volume": 24900.0}
+{"event": "bar", "ts_event": 1772509800000000000, "close": 25016.7, "volume": 24645.0}
+{"event": "bar", "ts_event": 1772510100000000000, "close": 25017.350000000002, "volume": 21495.0}
+{"event": "bar", "ts_event": 1772510400000000000, "close": 25018.4, "volume": 20160.0}
+{"event": "bar", "ts_event": 1772510700000000000, "close": 25017.8, "volume": 19935.0}
+{"event": "bar", "ts_event": 1772511000000000000, "close": 25015.9, "volume": 19275.0}
+{"event": "bar", "ts_event": 1772511300000000000, "close": 25014.55, "volume": 19530.0}
+{"event": "order_submitted", "order_id": 10, "side": 1, "lots": 1.0, "tag": "exit"}
+{"event": "fill", "order_id": 10, "side": 1, "lots": 1.0, "price": 25014.55, "fees": 93.14982945625, "ts_decision": 1772511600406057767, "ts_exec": 1772511600473937143, "tag": "exit"}
+{"event": "bar", "ts_event": 1772511600000000000, "close": 25012.05, "volume": 18210.0}
+{"event": "order_submitted", "order_id": 11, "side": 1, "lots": 1.0, "tag": "entry"}
+{"event": "fill", "order_id": 11, "side": 1, "lots": 1.0, "price": 25012.05, "fees": 93.14287851875001, "ts_decision": 1772511900909078860, "ts_exec": 1772511902266759440, "tag": "entry"}
+{"event": "bar", "ts_event": 1772511900000000000, "close": 25012.7, "volume": 16095.0}
+{"event": "bar", "ts_event": 1772512200000000000, "close": 25013.2, "volume": 19185.0}
+{"event": "bar", "ts_event": 1772512500000000000, "close": 25013.9, "volume": 16965.0}
+{"event": "bar", "ts_event": 1772512800000000000, "close": 25013.15, "volume": 14910.0}
+{"event": "bar", "ts_event": 1772513100000000000, "close": 25011.9, "volume": 13305.0}
+{"event": "bar", "ts_event": 1772513400000000000, "close": 25010.7, "volume": 13845.0}
+{"event": "bar", "ts_event": 1772513700000000000, "close": 25010.850000000002, "volume": 12015.0}
+{"event": "bar", "ts_event": 1772514000000000000, "close": 25011.15, "volume": 13665.0}
+{"event": "bar", "ts_event": 1772514300000000000, "close": 25011.2, "volume": 11595.0}
+{"event": "bar", "ts_event": 1772514600000000000, "close": 25011.75, "volume": 10050.0}
+{"event": "bar", "ts_event": 1772514900000000000, "close": 25010.45, "volume": 11145.0}
+{"event": "bar", "ts_event": 1772515200000000000, "close": 25011.15, "volume": 10410.0}
+{"event": "bar", "ts_event": 1772515500000000000, "close": 25010.25, "volume": 10350.0}
+{"event": "bar", "ts_event": 1772515800000000000, "close": 25010.95, "volume": 10875.0}
+{"event": "bar", "ts_event": 1772516100000000000, "close": 25011.05, "volume": 9315.0}
+{"event": "bar", "ts_event": 1772516400000000000, "close": 25011.2, "volume": 9570.0}
+{"event": "bar", "ts_event": 1772516700000000000, "close": 25011.45, "volume": 7395.0}
+{"event": "bar", "ts_event": 1772517000000000000, "close": 25011.100000000002, "volume": 8280.0}
+{"event": "bar", "ts_event": 1772517300000000000, "close": 25010.350000000002, "volume": 7035.0}
+{"event": "bar", "ts_event": 1772517600000000000, "close": 25008.15, "volume": 8925.0}
+{"event": "bar", "ts_event": 1772517900000000000, "close": 25008.4, "volume": 6840.0}
+{"event": "bar", "ts_event": 1772518200000000000, "close": 25008.4, "volume": 7395.0}
+{"event": "bar", "ts_event": 1772518500000000000, "close": 25007.8, "volume": 6570.0}
+{"event": "bar", "ts_event": 1772518800000000000, "close": 25008.600000000002, "volume": 6060.0}
+{"event": "bar", "ts_event": 1772519100000000000, "close": 25010.4, "volume": 6705.0}
+{"event": "order_submitted", "order_id": 12, "side": -1, "lots": 1.0, "tag": "exit"}
+{"event": "fill", "order_id": 12, "side": -1, "lots": 1.0, "price": 25010.35, "fees": 873.4610718812501, "ts_decision": 1772519401570682385, "ts_exec": 1772519401753568581, "tag": "exit"}
+{"event": "bar", "ts_event": 1772519400000000000, "close": 25010.100000000002, "volume": 5805.0}
+{"event": "bar", "ts_event": 1772519700000000000, "close": 25010.600000000002, "volume": 5865.0}
+{"event": "bar", "ts_event": 1772520000000000000, "close": 25009.800000000003, "volume": 4980.0}
+{"event": "bar", "ts_event": 1772520300000000000, "close": 25008.25, "volume": 6600.0}
+{"event": "bar", "ts_event": 1772520600000000000, "close": 25007.2, "volume": 6690.0}
+{"event": "order_submitted", "order_id": 13, "side": 1, "lots": 1.0, "tag": "entry"}
+{"event": "fill", "order_id": 13, "side": 1, "lots": 1.0, "price": 25007.0, "fees": 93.128837625, "ts_decision": 1772520901989494158, "ts_exec": 1772520902342971731, "tag": "entry"}
+{"event": "bar", "ts_event": 1772520900000000000, "close": 25007.7, "volume": 5355.0}
+{"event": "bar", "ts_event": 1772521200000000000, "close": 25007.3, "volume": 4620.0}
+{"event": "bar", "ts_event": 1772521500000000000, "close": 25008.100000000002, "volume": 7500.0}
+{"event": "bar", "ts_event": 1772521800000000000, "close": 25008.95, "volume": 7365.0}
+{"event": "bar", "ts_event": 1772522100000000000, "close": 25006.7, "volume": 6000.0}
+{"event": "bar", "ts_event": 1772522400000000000, "close": 25007.3, "volume": 6630.0}
+{"event": "bar", "ts_event": 1772522700000000000, "close": 25008.2, "volume": 7095.0}
+{"event": "bar", "ts_event": 1772523000000000000, "close": 25009.5, "volume": 6645.0}
+{"event": "order_submitted", "order_id": 14, "side": -1, "lots": 1.0, "tag": "exit"}
+{"event": "fill", "order_id": 14, "side": -1, "lots": 1.0, "price": 25009.5, "fees": 873.4321885625001, "ts_decision": 1772523300475457942, "ts_exec": 1772523300893062785, "tag": "exit"}
+{"event": "bar", "ts_event": 1772523300000000000, "close": 25009.95, "volume": 7230.0}
+{"event": "bar", "ts_event": 1772523600000000000, "close": 25009.65, "volume": 7365.0}
+{"event": "bar", "ts_event": 1772523900000000000, "close": 25009.9, "volume": 7530.0}
+{"event": "bar", "ts_event": 1772524200000000000, "close": 25009.100000000002, "volume": 6975.0}
+{"event": "bar", "ts_event": 1772524500000000000, "close": 25008.550000000003, "volume": 8670.0}
+{"event": "bar", "ts_event": 1772524800000000000, "close": 25008.800000000003, "volume": 8865.0}
+{"event": "bar", "ts_event": 1772525100000000000, "close": 25008.15, "volume": 8910.0}
+{"event": "bar", "ts_event": 1772525400000000000, "close": 25007.0, "volume": 9120.0}
+{"event": "bar", "ts_event": 1772525700000000000, "close": 25006.75, "volume": 10335.0}
+{"event": "bar", "ts_event": 1772526000000000000, "close": 25006.7, "volume": 10920.0}
+{"event": "bar", "ts_event": 1772526300000000000, "close": 25007.100000000002, "volume": 11310.0}
+{"event": "bar", "ts_event": 1772526600000000000, "close": 25005.05, "volume": 10740.0}
+{"event": "order_submitted", "order_id": 15, "side": 1, "lots": 1.0, "tag": "entry"}
+{"event": "fill", "order_id": 15, "side": 1, "lots": 1.0, "price": 25005.0, "fees": 93.123276875, "ts_decision": 1772526900001833674, "ts_exec": 1772526900101528800, "tag": "entry"}
+{"event": "bar", "ts_event": 1772526900000000000, "close": 25006.5, "volume": 12000.0}
+{"event": "order_submitted", "order_id": 16, "side": -1, "lots": 1.0, "tag": "target"}
+{"event": "fill", "order_id": 16, "side": -1, "lots": 1.0, "price": 25008.05, "fees": 873.38291701875, "ts_decision": 1772527385157369831, "ts_exec": 1772527385954907856, "tag": "target"}
+{"event": "bar", "ts_event": 1772527200000000000, "close": 25009.15, "volume": 13980.0}
+{"event": "bar", "ts_event": 1772527500000000000, "close": 25011.0, "volume": 12750.0}
+{"event": "order_submitted", "order_id": 17, "side": -1, "lots": 1.0, "tag": "entry"}
+{"event": "fill", "order_id": 17, "side": -1, "lots": 1.0, "price": 25010.8, "fees": 873.4763630499999, "ts_decision": 1772527800557752792, "ts_exec": 1772527801003631852, "tag": "entry"}
+{"event": "bar", "ts_event": 1772527800000000000, "close": 25010.050000000003, "volume": 15585.0}
+{"event": "bar", "ts_event": 1772528100000000000, "close": 25010.850000000002, "volume": 14475.0}
+{"event": "bar", "ts_event": 1772528400000000000, "close": 25012.75, "volume": 15780.0}
+{"event": "bar", "ts_event": 1772528700000000000, "close": 25012.95, "volume": 17280.0}
+{"event": "bar", "ts_event": 1772529000000000000, "close": 25012.4, "volume": 17835.0}
+{"event": "order_submitted", "order_id": 18, "side": 1, "lots": 1.0, "tag": "stop"}
+{"event": "fill", "order_id": 18, "side": 1, "lots": 1.0, "price": 25016.3, "fees": 93.15469511250001, "ts_decision": 1772529534221988363, "ts_exec": 1772529534468378325, "tag": "stop"}
+{"event": "bar", "ts_event": 1772529300000000000, "close": 25016.600000000002, "volume": 19275.0}
+{"event": "order_submitted", "order_id": 19, "side": -1, "lots": 1.0, "tag": "entry"}
+{"event": "fill", "order_id": 19, "side": -1, "lots": 1.0, "price": 25016.6, "fees": 873.6734492249999, "ts_decision": 1772529600465494353, "ts_exec": 1772529601435321462, "tag": "entry"}
+{"event": "bar", "ts_event": 1772529600000000000, "close": 25014.65, "volume": 17910.0}
+{"event": "bar", "ts_event": 1772529900000000000, "close": 25014.550000000003, "volume": 20595.0}
+{"event": "bar", "ts_event": 1772530200000000000, "close": 25017.05, "volume": 19800.0}
+{"event": "bar", "ts_event": 1772530500000000000, "close": 25019.600000000002, "volume": 19230.0}
+{"event": "bar", "ts_event": 1772530800000000000, "close": 25021.850000000002, "volume": 23910.0}
+{"event": "order_submitted", "order_id": 20, "side": 1, "lots": 1.0, "tag": "session_flatten"}
+{"event": "bar", "ts_event": 1772531100000000000, "close": 25017.55, "volume": 21630.0}
+{"event": "fill", "order_id": 20, "side": 1, "lots": 1.0, "price": 25017.45, "fees": 93.15789254375001, "ts_decision": 1772531400213021746, "ts_exec": 1772531400367360277, "tag": "session_flatten"}
+{"event": "bar", "ts_event": 1772531400000000000, "close": 25018.75, "volume": 25605.0}
