@@ -138,3 +138,57 @@ def heatmap(table, name, title, fmt="{:.1f}"):
     fig.colorbar(im, ax=ax)
     ax.set_title(title)
     return save(fig, name)
+
+
+# ------------------------------------------------------------------ tick engine / simulation
+def mc_fan(paths, initial, name, title, n_show=60):
+    fig, ax = plt.subplots(figsize=(11, 5))
+    x = np.arange(paths.shape[1])
+    for q_lo, q_hi, a in ((1, 99, 0.15), (5, 95, 0.25), (25, 75, 0.35)):
+        ax.fill_between(x, np.percentile(paths, q_lo, axis=0) - initial,
+                        np.percentile(paths, q_hi, axis=0) - initial, alpha=a, color="#2980b9",
+                        label=f"{q_lo}-{q_hi}th pct", lw=0)
+    for p in paths[:n_show]:
+        ax.plot(x, p - initial, color="grey", lw=0.3, alpha=0.4)
+    ax.plot(x, np.median(paths, axis=0) - initial, color="black", lw=1.2, label="median")
+    ax.axhline(0, color="black", lw=0.6)
+    ax.set_xlabel("trade #")
+    ax.set_ylabel("cumulative P&L ($)")
+    ax.set_title(title)
+    ax.legend(fontsize=8, loc="upper left")
+    return save(fig, name)
+
+
+def histograms(series: dict, name, title, xlabel):
+    fig, axes = plt.subplots(1, len(series), figsize=(5.5 * len(series), 3.8))
+    axes = np.atleast_1d(axes)
+    for ax, (label, vals) in zip(axes, series.items()):
+        ax.hist(vals, bins=60, color="#34495e", alpha=0.85)
+        for q in (5, 50, 95):
+            ax.axvline(np.percentile(vals, q), color="#c0392b", ls="--", lw=0.8)
+        ax.set_title(label, fontsize=9)
+        ax.set_xlabel(xlabel)
+    fig.suptitle(title)
+    return save(fig, name)
+
+
+def ci_bars(table, name, title):
+    fig, ax = plt.subplots(figsize=(8, 0.45 * len(table) + 1.5))
+    y = np.arange(len(table))
+    ax.errorbar(table["estimate"], y, xerr=[table["estimate"] - table["ci_low"],
+                                             table["ci_high"] - table["estimate"]],
+                fmt="o", color="#2c3e50", capsize=4)
+    ax.set_yticks(y, table.index)
+    ax.axvline(0, color="grey", lw=0.6)
+    ax.set_title(title)
+    return save(fig, name)
+
+
+def tornado(df, name, title, base_value):
+    fig, ax = plt.subplots(figsize=(9, 0.38 * len(df) + 1.5))
+    vals = df["net_pnl"].to_numpy() - base_value
+    ax.barh(df["label"], vals, color=np.where(vals >= 0, "#27ae60", "#c0392b"))
+    ax.axvline(0, color="black", lw=0.8)
+    ax.set_xlabel("change in net P&L vs base ($)")
+    ax.set_title(title)
+    return save(fig, name)
