@@ -34,7 +34,7 @@ import numpy as np
 import pandas as pd
 
 from fdsb.options import black76
-from fdsb.options.payoff import MODEL_BASIS
+from fdsb.options.payoff import MODEL_BASIS, leg_value
 from fdsb.options.strategy import OptionLeg, OptionStrategy
 
 GREEKS = ["delta", "delta_units", "gamma", "theta_year", "theta_day", "vega", "vega_point", "rho", "rho_pct"]
@@ -81,12 +81,8 @@ def strategy_greeks(strategy: OptionStrategy, F, T, sigma, r=0.0) -> pd.DataFram
 
 
 def _leg_value(leg: OptionLeg, F: np.ndarray, T: float, sigma: float, r: float) -> np.ndarray:
-    """Per-unit theoretical value of a leg for an array of underlying prices."""
-    if not leg.is_option:
-        return F
-    if T <= 0:
-        return np.maximum(F - leg.strike, 0.0) if leg.is_call else np.maximum(leg.strike - F, 0.0)
-    return black76.price(F, leg.strike, T, sigma, r, "call" if leg.is_call else "put")
+    """Per-unit theoretical value of a leg (see ``fdsb.options.payoff.leg_value``)."""
+    return leg_value(leg, F, T, sigma, r)
 
 
 def scenario_pnl(strategy: OptionStrategy, F, T, sigma, price_moves=(-0.1, -0.05, 0.0, 0.05, 0.1),
