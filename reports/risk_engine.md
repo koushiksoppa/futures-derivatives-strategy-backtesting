@@ -50,7 +50,7 @@ GBM path checks (terminal log-return mean / variance and correlation vs. the exa
 | ES=F~ZN=F | correlation | -0.645 | 0.519 | True |
 | GC=F~ZN=F | correlation | 0.503 | 0.615 | True |
 
-Stationary-bootstrap checks (simulated vs. historical log-return moments; block bootstraps keep serial dependence, so small differences in correlation are expected):
+Stationary-bootstrap check (mean block length 5 days): the simulated 10-day log-return mean equals 10 x the historical daily mean. Whole rows are resampled, so same-day correlation is kept:
 
 | asset | test | statistic | p_value | passed |
 |---|---|---|---|---|

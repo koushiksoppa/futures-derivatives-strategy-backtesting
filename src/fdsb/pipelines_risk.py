@@ -94,8 +94,8 @@ def run_risk():
     rep.table(pd.DataFrame(cal.corr, index=cal.names, columns=cal.names))
     rep.text("GBM path checks (terminal log-return mean / variance and correlation vs. the exact values):")
     rep.table(validation.validate_gbm(gbm), index=False)
-    rep.text("Stationary-bootstrap checks (simulated vs. historical log-return moments; block bootstraps keep "
-             "serial dependence, so small differences in correlation are expected):")
+    rep.text("Stationary-bootstrap check (mean block length 5 days): the simulated 10-day log-return mean "
+             "equals 10 x the historical daily mean. Whole rows are resampled, so same-day correlation is kept:")
     rep.table(validation.validate_bootstrap(boot, logret), index=False)
 
     # ---- 3. VaR / ES comparison
