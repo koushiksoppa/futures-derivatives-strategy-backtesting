@@ -23,7 +23,7 @@ def test_core_imports_and_cli_without_broker_dependencies():
         import fdsb.events, fdsb.events.adapters, fdsb.events.raw, fdsb.events.calendar
         import fdsb.events.store, fdsb.events.quality, fdsb.india.calendar, fdsb.india.contracts
         import fdsb.events.vendor_csv, fdsb.india.nse_hist, fdsb.tick.databento_adapter
-        import fdsb.events.replay, fdsb.india.nse_book
+        import fdsb.events.replay, fdsb.india.nse_book, fdsb.execution, fdsb.tick.matcher
         import fdsb.brokers.kite.snapshot_adapter          # reading recorded frames needs no websockets
         import fdsb.tick, fdsb.tick.storage, fdsb.trading.backtest, fdsb.options.black76
         import fdsb.simulation, fdsb.analytics.metrics, fdsb.india.instruments
@@ -38,6 +38,7 @@ def test_event_core_does_not_load_broker_or_market_modules():
         import sys
         import fdsb.events, fdsb.events.adapters, fdsb.events.raw, fdsb.events.calendar, fdsb.tick
         import fdsb.events.store, fdsb.events.quality, fdsb.events.vendor_csv, fdsb.events.replay
+        import fdsb.execution, fdsb.tick.matcher
         print(sorted(m for m in sys.modules if m.startswith(('fdsb.brokers', 'fdsb.india'))))
     """)
     assert out.strip() == "[]"

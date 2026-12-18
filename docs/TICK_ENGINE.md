@@ -55,6 +55,10 @@ Nothing is interpolated or fabricated.
 
 ## 4. Execution model (`fdsb/tick/engine.py`)
 
+Book state and the fill model live in `fdsb/tick/matcher.py` (`BookMatcher`), shared with the
+multi-instrument engine ([EXECUTION_ENGINE.md](EXECUTION_ENGINE.md)); `TickBacktester` keeps the
+event loop, latency stamping and accounting. Golden tests pin its results bit-for-bit.
+
 Per event j (time t_j): (1) orders with `ts_arrival < t_j` execute against the book as it
 stood at their arrival; (2) event j is applied; (3) the strategy observes the result and may
 submit or cancel orders.

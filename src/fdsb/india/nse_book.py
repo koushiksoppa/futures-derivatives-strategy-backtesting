@@ -221,7 +221,9 @@ def reconstruct_book(orders: pd.DataFrame, trades: pd.DataFrame, modify_quantity
                       adapter_version="1", timestamp_source="exchange", timestamp_resolution_ns=15_259,
                       derived_from=derived,
                       notes=f"rebuilt from NSE order + trade files; depth {depth}; modify quantity read as "
-                            f"{modify_quantity}; rules in fdsb.india.nse_book")
+                            f"{modify_quantity}; rules in fdsb.india.nse_book",
+                      extra={"modify_quantity": modify_quantity, "aggressor": "inferred (unknown stays 0)",
+                             "queue_priority": "unverified", "stop_activation": "experimental"})
     keys = ev["instrument"].unique()
     labelled = annotate(ev.drop(columns=["synthetic"], errors="ignore"), prov,
                         {k: ContractId.from_key(k) for k in keys})

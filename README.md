@@ -5,15 +5,16 @@
 A research platform that takes exchange and vendor market data from raw delivered files to
 validated, labelled, chronologically replayable events: contract identity across exchanges,
 exchange-aware storage, data-quality gates, provenance on every row, multi-source replay and
-order-book reconstruction from NSE's historical order and trade files. It runs alongside an
-event-driven tick backtester and a set of CME / NSE futures and options studies whose outputs
-are protected by bit-for-bit regression tests.
+order-book reconstruction from NSE's historical order and trade files - and a multi-instrument
+execution engine that backtests strategies across futures and options contracts, each against
+its own book. CME futures and options studies run on the same engine core, and their outputs are
+protected by bit-for-bit regression tests.
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
-![Tests](https://img.shields.io/badge/tests-280%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-298%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-**Docs:** [Event data](docs/EVENT_DATA.md) · [NSE historical data](docs/NSE_HISTORICAL_DATA.md) ·
+**Docs:** [Execution engine](docs/EXECUTION_ENGINE.md) · [Event data](docs/EVENT_DATA.md) · [NSE historical data](docs/NSE_HISTORICAL_DATA.md) ·
 [NSE integration](docs/NSE_INTEGRATION.md) · [CME integration](docs/CME_INTEGRATION.md) ·
 [Tick engine](docs/TICK_ENGINE.md) · [Data provenance](docs/DATA_PROVENANCE.md) ·
 [Architecture](docs/ARCHITECTURE.md) · [Testing](docs/TESTING.md) ·
@@ -30,6 +31,7 @@ are protected by bit-for-bit regression tests.
 - [NSE historical F&O order and trade ingestion](#nse-historical-fo-order-and-trade-ingestion)
 - [Chronological multi-source replay](#chronological-multi-source-replay)
 - [NSE order-book reconstruction](#nse-order-book-reconstruction)
+- [Multi-instrument execution engine](#multi-instrument-execution-engine)
 - [CME compatibility and regression protection](#cme-compatibility-and-regression-protection)
 - [Supported data formats](#supported-data-formats)
 - [Installation](#installation)
@@ -53,7 +55,8 @@ are protected by bit-for-bit regression tests.
 | **Data quality** | Per-contract report and gate: duplicates, ordering, timestamp integrity, sequence gaps, session coverage, missing days, stale quotes, invalid books |
 | **Replay** | Bounded-memory chronological merge of any number of sources with deterministic tie-breaking and integrity checks |
 | **Order-book reconstruction** | Per-contract L3 books from NSE order + trade files, 5-level snapshots with order counts, inferred trade aggressor |
-| **Tick backtester** | Event-driven engine: market / limit orders, depth walking, partial fills, five-stage latency timestamps, stale-book and halt gating |
+| **Multi-instrument execution** | One book matcher per contract (futures and CE / PE options), strict order routing, contract-specific tick and lot sizes, costs and position limits, one portfolio |
+| **Execution mechanics** | Market, limit and IOC orders, cancels, partial fills, depth limits, latency stages, slippage, stale-book and halt rejection; every assumption explicit and reported |
 | **Research** | CME / NSE futures and options studies, Black-76 Greeks, Monte Carlo, block bootstrap, chronological train / validation / test evaluation |
 | **Regression safety** | Golden bit-for-bit tests of the tick engine and byte-identical regeneration of all nine report pipelines |
 
@@ -83,9 +86,10 @@ flowchart LR
         REPLAY["Chronological<br/>multi-source replay"]
     end
 
-    subgraph Use["Research"]
+    subgraph Use["Research and execution"]
         BOOK["NSE order-book<br/>reconstruction"]
-        ENGINE["Tick backtester<br/>(single instrument)"]
+        ENGINE["Multi-instrument<br/>execution engine"]
+        MATCH["Book matcher<br/>per contract"]
         STUDY["Features, studies,<br/>reports"]
     end
 
@@ -93,8 +97,9 @@ flowchart LR
     CAL --> STORE
     STORE --> QA --> REPLAY
     REPLAY --> BOOK --> STORE
-    REPLAY --> STUDY
-    STORE --> ENGINE --> STUDY
+    REPLAY --> ENGINE
+    MATCH --- ENGINE
+    ENGINE --> STUDY
 ```
 
 * **Markets are modules, not branches in shared code.** `fdsb.events` knows nothing about NSE
@@ -242,16 +247,52 @@ parent files' hashes.
 
 ---
 
+## Multi-instrument execution engine
+
+`fdsb.execution.MultiInstrumentBacktester` backtests a strategy across many contracts at once -
+futures and options, from one merged frame or streamed from replay sources:
+
+* **One `BookMatcher` per contract.** The matcher was extracted from the original tick engine
+  (`fdsb.tick.matcher`) and is shared by both engines. Orders are routed by contract key only, so
+  an order can never execute against another instrument's book; cancels follow their order's
+  contract. Each contract has its own random stream, so adding a contract never changes another
+  contract's results.
+* **Contract economics.** `InstrumentSpec` carries tick size (limit prices must lie on the grid),
+  lot size and multiplier, currency, a cost model (any callable, e.g. Zerodha charges) and an
+  optional position limit. Specs come from the CME contract table or from the dated NSE contract
+  master. Quantities are lots.
+* **Mechanics.** Market, limit and IOC orders, cancels, partial fills against displayed depth,
+  latency stages, slippage in ticks, depth-scaling for liquidity; orders are rejected on stale,
+  halted or empty books, off-tick prices, non-integer lots and position limits. Insufficient
+  liquidity is reported as `NO_LIQUIDITY`.
+* **Explicit assumptions.** Every result carries an `assumptions` record: latency, slippage, the
+  queue model (none - exchange queue priority is **not verified**), how trades with an unknown
+  aggressor are treated (ignored by default), costs per contract. Stop orders are refused unless
+  enabled as **experimental**.
+* **Safe inputs.** Candles, order-level messages, unflagged broker snapshots, mixed data classes
+  and NSE reconstructed books without an explicit modify-quantity reading are refused; the
+  data-quality gate runs by default and its report is attached to the result. Execution prices
+  come only from the events - never from a pricing model.
+* **Proven against the original engine.** On one contract with the same settings it reproduces
+  `TickBacktester`'s fills, order states, fees and P&L exactly (taker, maker, latency / slippage
+  / thin book, halts and book clears, stale quotes).
+
+Throughput and memory for 1-50 contracts: [docs/EXECUTION_ENGINE.md](docs/EXECUTION_ENGINE.md).
+
+---
+
 ## CME compatibility and regression protection
 
 The multi-market layer was added without changing CME behaviour:
 
 * **Golden regression tests** hash the complete output of six `TickBacktester` scenarios
   (taker, maker, latency / slippage / thin book, probabilistic passive fills, stale-quote
-  gating, halts and book clears) bit-for-bit.
+  gating, halts and book clears) bit-for-bit - captured before the matcher was extracted and
+  unchanged after it.
 * **All nine report pipelines** (`python -m fdsb all`) regenerate **byte-identical** reports.
-* CME session handling, the Databento loader and the tick engine are unchanged. The Databento
-  adapter wraps the existing loader, and its output equals the legacy loader bit-for-bit.
+* CME session handling and the Databento loader are unchanged; `TickBacktester` keeps its public
+  API and delegates matching to the extracted matcher. The Databento adapter wraps the existing
+  loader, and its output equals the legacy loader bit-for-bit.
 * **Dependency isolation tests** import and run the core with broker packages blocked.
 
 ---
@@ -342,7 +383,37 @@ result = TickBacktester(events, ImbalanceStrategy(mode="taker"), "ES=F").run()
 print(result.stats["fills"], result.stats["net_pnl"])            # 108 534.0  (synthetic data)
 ```
 
-**3. Research reports:**
+**3. Several contracts, one portfolio:**
+
+```python
+import pandas as pd
+from fdsb.events import ContractId, Provenance, annotate
+from fdsb.execution import InstrumentSpec, MultiExecutionConfig, MultiInstrumentBacktester, MultiStrategy
+from fdsb.microstructure.ticks import generate_ticks
+from fdsb.tick import synthetic_events, validate_events
+
+prov = Provenance("fdsb", "demo", "synthetic", "l1_tick", "readme", timestamp_source="generated")
+es, nq = ContractId.future("CME", "GLBX", "ES", "2026-03-20"), ContractId.future("CME", "GLBX", "NQ", "2026-03-20")
+books = [annotate(validate_events(synthetic_events(generate_ticks(n_days=1, session_hours=0.2, seed=s), seed=s))[0],
+                  prov, c) for s, c in ((1, es), (2, nq))]
+events = pd.concat(books).sort_values("ts_event", kind="stable").reset_index(drop=True)
+
+class Pair(MultiStrategy):
+    done = False
+    def on_event(self, ctx, instrument):
+        if not self.done and ctx.book(es.key).tradable and ctx.book(nq.key).tradable:
+            ctx.submit_market(es.key, +1, 1)
+            ctx.submit_limit(nq.key, -1, 1, ctx.book(nq.key).bid_px[0])
+            self.done = True
+
+specs = [InstrumentSpec(es.key, tick_size=0.25, multiplier=50, fee_per_lot=2.0),
+         InstrumentSpec(nq.key, tick_size=0.25, multiplier=20, fee_per_lot=2.0)]
+res = MultiInstrumentBacktester(events, Pair(), specs, MultiExecutionConfig(order_latency_ns=1_000_000)).run()
+print(res.fills[["instrument", "side", "qty", "price"]])     # each leg filled on its own book
+print(res.assumptions["queue_model"])
+```
+
+**4. Research reports:**
 
 ```bash
 python -m fdsb all        # all nine report pipelines -> reports/*.md (~20 minutes)
@@ -356,15 +427,15 @@ python -m fdsb all        # all nine report pipelines -> reports/*.md (~20 minut
 pytest -q
 ```
 
-**Latest verified results (18 Dec 2026, Python 3.11.9):** **280 passed**; the six golden
-tick-engine scenarios are bit-identical, and all nine report pipelines regenerate
-byte-identical reports.
+**Latest verified results (18 Dec 2026, Python 3.11.9):** **298 passed**; the six golden
+tick-engine scenarios are bit-identical after the matcher extraction, and all nine report
+pipelines regenerate byte-identical reports.
 
 | Evidence | Tests |
 |---|---|
 | Genuine records | NSE official sample (ingestion, field values, round trip, book reconstruction under both modify readings), Databento public samples (wrapper equals the legacy loader), the NSE specification's jiffy example |
-| Synthetic / hand-built | every NSE layout and 18 malformed-record rules, CSV and Kite adapters, calendars, contracts, store, quality report, replay, book rules, engine behaviour |
-| Regression | golden tick-engine hashes, dependency isolation, causality and no-look-ahead tests |
+| Synthetic / hand-built | every NSE layout and 18 malformed-record rules, CSV and Kite adapters, calendars, contracts, store, quality report, replay, book rules, multi-instrument execution (isolation, lot sizes, order types, latency, slippage, liquidity, stale / halted books, IOC, stops, input refusals, determinism) |
+| Regression | golden tick-engine hashes, multi-instrument engine = `TickBacktester` on one contract, dependency isolation, causality and no-look-ahead tests |
 
 Tests that need the downloaded samples are skipped when the samples are absent. Full list:
 [docs/TESTING.md](docs/TESTING.md).
@@ -395,9 +466,10 @@ Completed studies built on the platform (full reports in [`reports/`](reports/))
 
 * **No real-market tick validation.** No licensed NSE, Databento or vendor dataset has been
   ingested; the NSE and Databento paths are verified on official / public **sample** files.
-* **Execution engine is single-instrument.** `TickBacktester` replays one contract;
-  multi-contract replay and NSE book reconstruction feed research and storage, not a
-  multi-instrument execution backtest.
+* **Execution model.** No exchange queue-position model (resting orders fill when crossed or
+  traded through), no market impact of own orders on later prices, stop orders experimental; one
+  portfolio currency per run. Indian options transaction charges are not built in (pass a cost
+  callable). Pure-Python event loop: see the benchmarks for throughput.
 * **NSE semantics not defined by the specification:** the modify quantity (explicit
   parameter), stop-order activation (little evidence in the sample) and queue-priority rules
   (usual exchange convention, unverified for NSE). NSE trades carry no aggressor flag; it is
@@ -408,8 +480,6 @@ Completed studies built on the platform (full reports in [`reports/`](reports/))
   frames and mocked REST responses; live order placement is disabled.
 * **Calendars:** an exchange holiday list must be supplied (the quality gate fails without it
   unless overridden); F&O pre-open is unsupported.
-* **Tick engine model:** no queue-position model, no impact of own trades on later prices;
-  ~20,000 events/s replay throughput (profiled).
 * **Studies:** Yahoo continuous futures are not roll-adjusted; the options study uses
   VIX-derived implied volatility, not traded option quotes; NIFTY futures results use the cash
   index as a proxy.
@@ -440,8 +510,13 @@ src/fdsb/
 │   ├── contracts.py        F&O contract master (CE / PE, dated specs, tokens, chains)
 │   ├── calendar.py         NSE exchange calendar
 │   └── instruments.py, sessions.py, data.py
+├── execution/       # multi-instrument execution engine
+│   ├── engine.py           MultiInstrumentBacktester, strategy context, assumptions
+│   ├── spec.py             InstrumentSpec (tick / lot size, multiplier, costs, limits)
+│   └── single.py           run existing single-contract strategies inside the engine
 ├── tick/            # CME tick data and event-driven backtester
-│   ├── engine.py           tick backtester (latency, partial fills, gating)
+│   ├── matcher.py          per-contract book state and fill model (shared by both engines)
+│   ├── engine.py           single-instrument tick backtester (latency, partial fills, gating)
 │   ├── databento.py        Databento DBN loader
 │   ├── databento_adapter.py  Databento as an event-layer adapter
 │   ├── book.py             L3 book (CME semantics)
@@ -452,8 +527,8 @@ src/fdsb/
 ├── simulation/      # Monte Carlo, block bootstrap, execution stress
 ├── engine/, strategies/, rolls.py, microstructure/, analytics/, reporting/
 └── pipelines*.py, __main__.py   # report pipelines and CLI
-tests/               # 280 tests (see docs/TESTING.md)
-scripts/             # fetch NSE / Databento sample files, Databento cost quotation
+tests/               # 298 tests (see docs/TESTING.md)
+scripts/             # fetch NSE / Databento sample files, execution benchmark, Databento cost quotation
 docs/                # design, data and methodology documentation
 reports/             # generated research reports and figures
 ```

@@ -8,8 +8,8 @@ CME session handling are unchanged.
 **Scope.** Labels, contract identity, provenance, raw-file preservation, the calendar
 interface (CME and NSE), the NSE F&O contract master, the exchange-aware event store, the
 data-quality report, four provider adapters, chronological multi-source replay and NSE
-order-book reconstruction. The execution backtester (`fdsb.tick.engine`) remains
-single-instrument. **No licensed historical tick dataset is present in this repository**
+order-book reconstruction. Labelled events feed the multi-instrument execution engine
+([EXECUTION_ENGINE.md](EXECUTION_ENGINE.md)). **No licensed historical tick dataset is present in this repository**
 (see "Data present").
 
 ## Labels

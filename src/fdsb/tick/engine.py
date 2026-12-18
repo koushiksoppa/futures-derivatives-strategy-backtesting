@@ -46,6 +46,12 @@ Fill model (explicit simplifications - no queue-position modelling):
   which restores the recorded sizes; our trades do not move later prices.
   Results are therefore only meaningful for sizes that are small relative
   to displayed depth.
+
+Book state and matching live in ``fdsb.tick.matcher.BookMatcher`` (shared
+with the multi-instrument engine in ``fdsb.execution``); this class keeps the
+event loop, latency stamping, accounting and the strategy interface. Its
+results are bit-for-bit those of the original single-file implementation
+(tests/test_golden_tick_engine.py).
 """
 
 import heapq
@@ -55,44 +61,8 @@ import numpy as np
 import pandas as pd
 
 from fdsb.contracts import ContractSpec, get_contract
+from fdsb.tick.matcher import CANCEL, LIMIT, MARKET, BookMatcher, ExecutionConfig, Order  # noqa: F401 (re-export)
 from fdsb.tick.schema import QUOTE, TRADE, CLEAR, STATUS, book_arrays, book_depth
-
-MARKET, LIMIT, CANCEL = "MARKET", "LIMIT", "CANCEL"
-
-
-@dataclass
-class ExecutionConfig:
-    md_latency_ns: int = 0
-    decision_latency_ns: int = 0
-    order_latency_ns: int = 1_000_000          # 1 ms strategy -> exchange
-    slippage_ticks: float = 0.0
-    commission_per_contract: float | None = None  # None -> contract spec
-    exchange_fee_per_contract: float = 0.0
-    liquidity_scale: float = 1.0
-    touch_fill_prob: float = 0.0
-    passive_fill_prob: float = 1.0
-    seed: int = 0
-
-
-@dataclass
-class Order:
-    id: int
-    side: int            # +1 buy, -1 sell
-    qty: float
-    order_type: str
-    limit_px: float
-    ts_event: int
-    ts_observe: int
-    ts_submit: int
-    ts_arrival: int
-    filled: float = 0.0
-    status: str = "PENDING"   # PENDING -> WORKING -> FILLED / CANCELLED / PARTIAL_CANCELLED
-    target_id: int | None = None  # for cancel requests
-    reject_reason: str | None = None
-
-    @property
-    def remaining(self):
-        return self.qty - self.filled
 
 
 @dataclass
@@ -231,6 +201,15 @@ class TickBacktester:
             else self.cfg.commission_per_contract
         self.fee_per_contract = fee + self.cfg.exchange_fee_per_contract
 
+    # ------------------------------------------------------------------ book views (state lives in the matcher)
+    cur_bid_px = property(lambda self: self.m.bid_px)
+    cur_ask_px = property(lambda self: self.m.ask_px)
+    cur_bid_sz = property(lambda self: self.m.bid_sz)
+    cur_ask_sz = property(lambda self: self.m.ask_sz)
+    last_mid = property(lambda self: self.m.last_mid)
+    live_orders = property(lambda self: self.m.live)
+    resting = property(lambda self: self.m.resting)
+
     # ------------------------------------------------------------------ helpers
     def mark_equity(self):
         mid = 0.5 * (self.cur_bid_px[0] + self.cur_ask_px[0])
@@ -248,7 +227,7 @@ class TickBacktester:
         if order_type != CANCEL:
             if qty <= 0 or side not in (1, -1):
                 raise ValueError("orders need side +1/-1 and positive quantity")
-            self.live_orders[o.id] = o
+            self.m.live[o.id] = o
         heapq.heappush(self.pending, (o.ts_arrival, o.id, o))
         self.all_orders.append(o)
         return o.id
@@ -280,133 +259,17 @@ class TickBacktester:
                 self.episode_start_value = value
         self.strategy.on_fill(self.ctx, f)
 
-    def _take(self, o, ts_exec, limit_px=np.nan):
-        """Walk displayed depth on the opposite side; returns filled qty."""
-        px, avail = (self.cur_ask_px, self.avail_ask) if o.side > 0 else (self.cur_bid_px, self.avail_bid)
-        tick = self.spec.tick_size
-        done = 0.0
-        for k in range(self.depth):
-            if o.remaining <= 1e-12:
-                break
-            p = px[k]
-            if np.isnan(p) or avail[k] <= 0:
-                continue
-            if not np.isnan(limit_px) and (p > limit_px if o.side > 0 else p < limit_px):
-                break
-            q = min(o.remaining, avail[k])
-            avail[k] -= q
-            # slippage applies to market orders only; a limit never fills beyond its price
-            slip = self.cfg.slippage_ticks * tick if o.order_type == MARKET else 0.0
-            self._record_fill(o, q, p + o.side * slip, "TAKER", ts_exec)
-            done += q
-        return done
-
-    def _arrive(self, o):
-        if o.order_type == CANCEL:
-            tgt = self.live_orders.get(o.target_id)
-            if tgt is not None and tgt.status in ("WORKING", "PENDING"):
-                tgt.status = "CANCELLED" if tgt.filled == 0 else "PARTIAL_CANCELLED"
-                self.live_orders.pop(tgt.id, None)
-                self.resting.pop(tgt.id, None)
-            o.status = "DONE"
-            return
-        if o.status != "PENDING":          # cancelled while in flight
-            return
-        reason = ("NOT_TRADING" if not self.trading else "STALE_BOOK" if self.cur_stale
-                  else "NO_BOOK" if np.isnan(self.cur_bid_px[0]) and np.isnan(self.cur_ask_px[0]) else None)
-        if reason:
-            o.status, o.reject_reason = "REJECTED", reason
-            self.live_orders.pop(o.id, None)
-            return
-        if o.order_type == MARKET:
-            self._take(o, o.ts_arrival)
-            o.status = "FILLED" if o.remaining <= 1e-12 else (
-                "PARTIAL_CANCELLED" if o.filled > 0 else "CANCELLED")
-            self.live_orders.pop(o.id, None)
-        else:
-            self._take(o, o.ts_arrival, o.limit_px)
-            if o.remaining <= 1e-12:
-                o.status = "FILLED"
-                self.live_orders.pop(o.id, None)
-            else:
-                o.status = "WORKING"
-                self.resting[o.id] = o
-
-    def _passive_allowed(self):
-        return self.cfg.passive_fill_prob >= 1.0 or self.rng.random() < self.cfg.passive_fill_prob
-
-    def _check_resting_on_quote(self, t):
-        for oid in list(self.resting):
-            o = self.resting[oid]
-            if o.side > 0:
-                cross = (self.cur_ask_px <= o.limit_px) & ~np.isnan(self.cur_ask_px)
-                avail = self.avail_ask
-            else:
-                cross = (self.cur_bid_px >= o.limit_px) & ~np.isnan(self.cur_bid_px)
-                avail = self.avail_bid
-            qty_avail = float(avail[cross].sum())
-            if qty_avail <= 0 or not self._passive_allowed():
-                continue
-            q = min(o.remaining, qty_avail)
-            left = q
-            for k in np.flatnonzero(cross):
-                use = min(left, avail[k])
-                avail[k] -= use
-                left -= use
-            self._record_fill(o, q, o.limit_px, "MAKER", t)
-            if o.remaining <= 1e-12:
-                o.status = "FILLED"
-                self.resting.pop(oid)
-                self.live_orders.pop(oid, None)
-
-    def _check_resting_on_trade(self, j, t):
-        p, sz, ag = self.trade_px[j], self.trade_sz[j] * self.cfg.liquidity_scale, self.aggr[j]
-        for oid in list(self.resting):
-            o = self.resting[oid]
-            if o.side > 0:
-                through, at = p < o.limit_px, p == o.limit_px
-                hits_us = ag <= 0          # seller-initiated or unknown
-            else:
-                through, at = p > o.limit_px, p == o.limit_px
-                hits_us = ag >= 0
-            if not hits_us:
-                continue
-            if through:
-                ok = self._passive_allowed()
-            elif at and self.cfg.touch_fill_prob > 0:
-                ok = self.rng.random() < self.cfg.touch_fill_prob and self._passive_allowed()
-            else:
-                ok = False
-            if not ok:
-                continue
-            q = min(o.remaining, sz)
-            if q <= 0:
-                continue
-            self._record_fill(o, q, o.limit_px, "MAKER", t)
-            if o.remaining <= 1e-12:
-                o.status = "FILLED"
-                self.resting.pop(oid)
-                self.live_orders.pop(oid, None)
-
     # ------------------------------------------------------------------ main loop
     def run(self) -> TickBacktestResult:
         n = len(self.ts)
-        d = self.depth
-        self.cur_bid_px = np.full(d, np.nan)
-        self.cur_ask_px = np.full(d, np.nan)
-        self.cur_bid_sz = np.zeros(d)
-        self.cur_ask_sz = np.zeros(d)
-        self.avail_bid = np.zeros(d)
-        self.avail_ask = np.zeros(d)
+        m = self.m = BookMatcher(self.depth, self.spec.tick_size, self.cfg, self.rng, self._record_fill)
         self.cash = self.initial_capital
         self.position = 0.0
-        self.last_mid = np.nan
-        self.pending, self.live_orders, self.resting = [], {}, {}
+        self.pending = []
         self.all_orders, self.fills, self.round_trips = [], [], []
         self.next_id = 0
         self.episode_start_ts, self.episode_start_value = 0, 0.0
         self.j = 0
-        self.trading, self.cur_stale, self.packet_open = True, False, False
         self.ctx = Context(self)
         eq_t, eq_v = [], []
         next_sample = self.ts[0] if n else 0
@@ -418,42 +281,32 @@ class TickBacktester:
 
             # 1) orders that reached the exchange before this event
             #    (never in the middle of a multi-record exchange event)
-            while self.pending and self.pending[0][0] < t and not self.packet_open:
+            while self.pending and self.pending[0][0] < t and not m.packet_open:
                 _, _, o = heapq.heappop(self.pending)
-                self._arrive(o)
+                m.arrive(o)
 
             # 2) apply the event
             et = self.etype[j]
             if et == 3:
                 if not np.isnan(self.is_trading[j]):
-                    self.trading = bool(self.is_trading[j])
+                    m.trading = bool(self.is_trading[j])
             elif et == 2:
-                self.cur_bid_px = np.full(d, np.nan)
-                self.cur_ask_px = np.full(d, np.nan)
-                self.cur_bid_sz, self.cur_ask_sz = np.zeros(d), np.zeros(d)
-                self.avail_bid, self.avail_ask = np.zeros(d), np.zeros(d)
+                m.apply_clear()
             elif et == 0:
-                self.cur_bid_px = self.bpx[j].copy()
-                self.cur_ask_px = self.apx[j].copy()
-                self.cur_bid_sz = np.nan_to_num(self.bsz[j])
-                self.cur_ask_sz = np.nan_to_num(self.asz[j])
-                self.avail_bid = self.cur_bid_sz * self.cfg.liquidity_scale
-                self.avail_ask = self.cur_ask_sz * self.cfg.liquidity_scale
-                mid = 0.5 * (self.cur_bid_px[0] + self.cur_ask_px[0])
-                if not np.isnan(mid):
-                    self.last_mid = mid
-            was_open = self.packet_open
+                m.apply_quote(self.bpx[j], self.bsz[j], self.apx[j], self.asz[j])
+            was_open = m.packet_open
             if et in (0, 1, 2):
-                self.packet_open = not self.is_last[j]
-            self.cur_stale = self.stale[j]
-            can_match = self.trading and not self.cur_stale
-            if et == 1 and self.resting and can_match:
-                self._check_resting_on_trade(j, t)
+                m.packet_open = not self.is_last[j]
+            m.stale = self.stale[j]
+            can_match = m.trading and not m.stale
+            if et == 1 and m.resting and can_match:
+                m.check_resting_on_trade(self.trade_px[j], self.trade_sz[j] * self.cfg.liquidity_scale,
+                                         self.aggr[j], t)
             # crossing check against the book once it is consistent: after a complete
             # QUOTE, or when a multi-record exchange event closes on a non-QUOTE record
-            book_closed = not self.packet_open and (et == 0 or (was_open and et in (1, 2)))
-            if book_closed and self.resting and can_match:
-                self._check_resting_on_quote(t)
+            book_closed = not m.packet_open and (et == 0 or (was_open and et in (1, 2)))
+            if book_closed and m.resting and can_match:
+                m.check_resting_on_quote(t)
 
             # 3) equity sampling on an exchange-time grid
             if t >= next_sample and not np.isnan(self.last_mid):
@@ -462,16 +315,12 @@ class TickBacktester:
                 next_sample = t + self.equity_sample_ns
 
             # 4) strategy decision (only on a complete, tradable, non-stale book)
-            if (not np.isnan(self.cur_bid_px[0]) and not self.packet_open
-                    and self.trading and not self.cur_stale):
+            if (not np.isnan(m.bid_px[0]) and not m.packet_open
+                    and m.trading and not m.stale):
                 self.strategy.on_event(self.ctx)
 
         # orders still in flight at the end of data never reach the exchange
-        for _, _, o in self.pending:
-            if o.status == "PENDING":
-                o.status = "EXPIRED"
-        for o in self.resting.values():
-            o.status = "EXPIRED"
+        m.expire_all(o for _, _, o in self.pending)
         if n:
             eq_t.append(int(self.ts[-1]))
             eq_v.append(self.mark_equity())
