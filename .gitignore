@@ -44,3 +44,7 @@ tests/fixtures/databento/
 
 # Broker data downloaded with the user's Kite credentials (licensed to the user) - never committed
 data/raw/kite/
+
+# Historical event data (fdsb.events): immutable raw provider files and normalized stores - never committed
+data/raw_events/
+data/events/
