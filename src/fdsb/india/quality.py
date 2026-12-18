@@ -15,6 +15,7 @@ import pandas as pd
 @dataclass
 class NSEQualityReport:
     rows: int = 0
+    synthetic_rows: int = 0
     unmapped_instruments: int = 0
     duplicate_events: int = 0
     receive_time_regressions: int = 0
@@ -32,7 +33,8 @@ class NSEQualityReport:
     def passed(self) -> bool:
         return not any((
             self.unmapped_instruments, self.duplicate_events,
-            self.receive_time_regressions, self.invalid_last_prices,
+            self.receive_time_regressions, self.event_receive_skew_over_limit,
+            self.invalid_last_prices, self.synthetic_rows,
             self.crossed_quotes, self.non_monotone_depth,
             self.negative_sizes, self.volume_regressions,
         ))
@@ -68,7 +70,8 @@ def validate_nse_quotes(
         return out, report
 
     report.unmapped_instruments = int(out["instrument"].isna().sum() + out["instrument"].astype(str).eq("").sum())
-    if out["synthetic"].astype(bool).any():
+    report.synthetic_rows = int(out["synthetic"].fillna(True).astype(bool).sum())
+    if report.synthetic_rows:
         report.notes.append("synthetic rows present: real-data NSE validation must use a real-only frame")
     if not out["event_type"].eq("QUOTE").all():
         report.notes.append("non-QUOTE rows present; this gate is intended for Kite quote snapshots")
@@ -117,8 +120,6 @@ def validate_nse_quotes(
             vol = pd.to_numeric(group["volume_traded"], errors="coerce").dropna().to_numpy()
             report.volume_regressions += int((np.diff(vol) < 0).sum())
 
-    if report.synthetic if hasattr(report, "synthetic") else False:
-        pass
     if report.unmapped_instruments:
         report.notes.append("unmapped instrument symbols found")
     if report.passed is False:
