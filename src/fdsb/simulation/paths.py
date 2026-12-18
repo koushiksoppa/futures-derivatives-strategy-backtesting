@@ -60,15 +60,33 @@ def require_measure(pathset: "PathSet", measure: str, purpose: str):
                            f"({'risk-neutral' if pathset.measure == 'Q' else 'real-world'}) paths")
 
 
+def _finite_vector(name, values) -> np.ndarray:
+    try:
+        v = np.asarray(values, dtype=float)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be numeric") from None
+    if not np.all(np.isfinite(v)):
+        raise ValueError(f"{name} must be finite (no NaN or +/-inf)")
+    return v
+
+
+def _positive_int(name, value) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return int(value)
+
+
 def correlation_root(corr) -> np.ndarray:
     """Matrix A with A A' = corr (Cholesky, or eigen square root for singular PSD matrices)."""
-    R = np.atleast_2d(np.asarray(corr, dtype=float))
-    if R.shape[0] != R.shape[1]:
+    R = np.atleast_2d(_finite_vector("correlation matrix", corr))
+    if R.ndim != 2 or R.shape[0] != R.shape[1]:
         raise ValueError("correlation matrix must be square")
     if not np.allclose(R, R.T, atol=1e-12):
         raise ValueError("correlation matrix must be symmetric")
     if not np.allclose(np.diag(R), 1.0, atol=1e-12):
         raise ValueError("correlation matrix must have ones on the diagonal")
+    if np.any(np.abs(R) > 1.0 + 1e-12):
+        raise ValueError("correlation entries must lie in [-1, 1]")
     eig, vec = np.linalg.eigh(R)
     if eig.min() < -1e-10:
         raise ValueError(f"correlation matrix is not positive semi-definite (smallest eigenvalue {eig.min():.3g})")
@@ -99,15 +117,21 @@ class PathSpec:
             raise ValueError(f"measure must be one of {MEASURES}")
         if not (len(self.s0) == len(self.vol) == len(self.drift) == n) or n == 0:
             raise ValueError("names, s0, vol and drift must have the same positive length")
-        if any(s <= 0 for s in self.s0) or any(v < 0 for v in self.vol):
+        s0, vol = _finite_vector("s0", self.s0), _finite_vector("vol", self.vol)
+        _finite_vector("drift", self.drift)
+        if np.any(s0 <= 0) or np.any(vol < 0):
             raise ValueError("s0 must be positive and vol non-negative")
-        if not (self.horizon_years > 0 and self.steps >= 1 and self.n_paths >= 1):
-            raise ValueError("horizon, steps and n_paths must be positive")
+        if _finite_vector("horizon_years", self.horizon_years).ndim != 0 or not self.horizon_years > 0:
+            raise ValueError("horizon_years must be a positive number")
+        _positive_int("steps", self.steps)
+        _positive_int("n_paths", self.n_paths)
+        if self.corr is not None and np.shape(self.corr) != (n, n):
+            raise ValueError(f"corr must be a {n} x {n} matrix")
         if self.antithetic and self.n_paths % 2:
             raise ValueError("antithetic sampling needs an even number of paths")
         if not self.drift_source:
             raise ValueError("drift_source is required (calibration source or no-arbitrage rule)")
-        correlation_root(self.corr_matrix)
+        correlation_root(np.eye(n) if self.corr is None else self.corr)
 
     @property
     def corr_matrix(self) -> np.ndarray:
@@ -234,6 +258,10 @@ def simulate_bootstrap(returns: pd.DataFrame, horizon_steps: int, n_paths: int, 
         raise ValueError("returns_kind must be 'log' or 'simple'")
     if not source:
         raise ValueError("source is required (where the historical returns come from)")
+    _positive_int("horizon_steps", horizon_steps)
+    _positive_int("n_paths", n_paths)
+    if np.isinf(returns.to_numpy(dtype=float)).any():
+        raise ValueError("returns must not contain +/-inf (NaN rows are dropped and counted)")
     full = returns.dropna(how="any")
     dropped = len(returns) - len(full)
     R = full.to_numpy(dtype=float)
@@ -245,7 +273,9 @@ def simulate_bootstrap(returns: pd.DataFrame, horizon_steps: int, n_paths: int, 
     if n_obs < 2:
         raise ValueError("need at least two complete return observations")
     L = block_len or default_block_length(n_obs)
-    s0 = np.ones(k) if s0 is None else np.asarray(s0, dtype=float)
+    s0 = np.ones(k) if s0 is None else _finite_vector("s0", s0)
+    if s0.shape != (k,) or np.any(s0 <= 0):
+        raise ValueError("s0 must hold one positive price per asset")
     _check_size(n_paths, horizon_steps, k, keep_paths, max_path_bytes)
     terminal = np.empty((n_paths, k))
     paths = np.empty((n_paths, horizon_steps + 1, k)) if keep_paths else None

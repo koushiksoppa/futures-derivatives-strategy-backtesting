@@ -51,8 +51,14 @@ class RiskEstimate:
 
 
 def _check_level(level):
-    if not 0 < level < 1:
+    if not (np.isfinite(level) and 0 < level < 1):
         raise ValueError("confidence level must be in (0, 1)")
+
+
+def _check_finite(**values):
+    for name, v in values.items():
+        if isinstance(v, bool) or not isinstance(v, (int, float, np.integer, np.floating)) or not np.isfinite(v):
+            raise ValueError(f"{name} must be a finite number (no NaN or +/-inf)")
 
 
 def historical_var(pnl, level: float = 0.99, quantile_method: str = "linear", units: str = "currency",
@@ -75,6 +81,7 @@ def parametric_var(mu: float, sigma: float, level: float = 0.99, dist: str = "no
                    units: str = "currency", horizon: str = "1 period") -> RiskEstimate:
     """VaR / ES of P&L with mean ``mu`` and standard deviation ``sigma``."""
     _check_level(level)
+    _check_finite(mu=mu, sigma=sigma)
     if sigma < 0:
         raise ValueError("sigma must be non-negative")
     if dist == "normal":
@@ -82,7 +89,10 @@ def parametric_var(mu: float, sigma: float, level: float = 0.99, dist: str = "no
         var, es = -mu + z * sigma, -mu + sigma * stats.norm.pdf(z) / (1 - level)
         assume = ("normal P&L",)
     elif dist == "t":
-        if df is None or df <= 2:
+        if df is None:
+            raise ValueError("Student-t needs df > 2")
+        _check_finite(df=df)
+        if df <= 2:
             raise ValueError("Student-t needs df > 2")
         s = np.sqrt((df - 2) / df)
         t = stats.t.ppf(level, df)
@@ -97,6 +107,8 @@ def parametric_var(mu: float, sigma: float, level: float = 0.99, dist: str = "no
 def parametric_var_from_pnl(pnl, level=0.99, dist="normal", df=None, units="currency") -> RiskEstimate:
     p = np.asarray(pnl, dtype=float)
     p = p[np.isfinite(p)]
+    if p.size < 2:
+        raise ValueError("need at least two finite P&L observations")
     est = parametric_var(float(p.mean()), float(p.std(ddof=1)), level, dist, df, units)
     return RiskEstimate(est.method, est.level, est.var, est.es, int(p.size), est.horizon, units, None,
                         est.assumptions + ("mean and standard deviation estimated from the sample",))
@@ -106,6 +118,10 @@ def scale_horizon(est: RiskEstimate, periods: float) -> RiskEstimate:
     """Square-root-of-time scaling of a zero-mean parametric estimate (i.i.d. assumption)."""
     if not est.method.startswith("parametric"):
         raise ValueError("square-root-of-time scaling is only applied to parametric estimates")
+    _check_finite(periods=periods)
+    if periods <= 0:
+        raise ValueError("periods must be positive")
+    _check_finite(var=est.var, es=est.es)
     f = np.sqrt(periods)
     return RiskEstimate(est.method, est.level, est.var * f, est.es * f, est.n, f"{periods:g} periods", est.units, None,
                         est.assumptions + (f"sqrt-of-time scaling x{f:.4f} (i.i.d., zero mean)",))
@@ -118,7 +134,10 @@ def delta_normal_var(snapshot: PortfolioSnapshot, prices, vols, cov_returns, nam
     ``names``. For options this ignores gamma and vega - an APPROXIMATION, labelled as such."""
     exp = snapshot.exposures(prices, vols, r)
     d = np.array([exp.loc[n, "delta_notional"] if n in exp.index else 0.0 for n in names])
-    sigma = float(np.sqrt(d @ np.asarray(cov_returns, dtype=float) @ d))
+    cov = np.asarray(cov_returns, dtype=float)
+    if cov.shape != (len(names), len(names)) or not np.all(np.isfinite(cov)):
+        raise ValueError("cov_returns must be a finite square matrix matching names")
+    sigma = float(np.sqrt(d @ cov @ d))
     est = parametric_var(0.0, sigma, level)
     has_opt = any(h.kind == "OPT" for h in snapshot.holdings)
     note = ("delta-normal: linear in returns, zero mean",) + \

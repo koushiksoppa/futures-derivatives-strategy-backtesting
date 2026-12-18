@@ -24,6 +24,11 @@ import pandas as pd
 from fdsb.risk.portfolio import PortfolioSnapshot
 
 
+def _finite_number(x) -> bool:
+    return (not isinstance(x, (bool, np.bool_)) and isinstance(x, (int, float, np.integer, np.floating))
+            and bool(np.isfinite(x)))
+
+
 @dataclass(frozen=True)
 class Scenario:
     name: str
@@ -33,10 +38,15 @@ class Scenario:
     source: str = "hypothetical"
 
     def __post_init__(self):
+        for kind, shocks in (("price", self.price_shocks), ("vol", self.vol_shocks)):
+            for und, m in shocks.items():
+                if not _finite_number(m):
+                    raise ValueError(f"{kind} shock for {und!r} must be a finite number (no NaN or +/-inf)")
         if any(m <= -1 for m in self.price_shocks.values()):
             raise ValueError("a price shock of -100 % or worse is not a valid relative move")
-        if self.days_forward < 0:
-            raise ValueError("days_forward must be non-negative")
+        d = self.days_forward
+        if not _finite_number(d) or d < 0:
+            raise ValueError("days_forward must be a finite, non-negative number")
 
 
 def price_grid(underlyings, moves) -> list[Scenario]:

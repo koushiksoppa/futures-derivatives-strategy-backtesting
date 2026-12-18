@@ -38,9 +38,31 @@ LOG2PI = np.log(2 * np.pi)
 DEFAULT_STARTS = ((0.05, 0.90), (0.10, 0.80), (0.15, 0.60), (0.03, 0.95), (0.20, 0.30))
 
 
-def garch_variance(eps, omega, alpha, beta, sigma2_0) -> np.ndarray:
-    """Conditional variances sigma^2_t for t = 0..n-1 (sigma^2_0 given)."""
-    e = np.asarray(eps, dtype=float)
+def _finite(name, x) -> np.ndarray:
+    try:
+        a = np.asarray(x, dtype=float)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be numeric") from None
+    if not np.all(np.isfinite(a)):
+        raise ValueError(f"{name} must be finite (no NaN or +/-inf)")
+    return a
+
+
+def _scalars(**values):
+    for name, v in values.items():
+        if isinstance(v, bool) or _finite(name, v).ndim != 0:
+            raise ValueError(f"{name} must be a finite scalar")
+
+
+def _check_inputs(eps, omega, alpha, beta, sigma2_0) -> np.ndarray:
+    e = _finite("eps", eps)
+    if e.ndim != 1 or e.size == 0:
+        raise ValueError("eps must be a non-empty one-dimensional series")
+    _scalars(omega=omega, alpha=alpha, beta=beta, sigma2_0=sigma2_0)
+    return e
+
+
+def _variance(e, omega, alpha, beta, sigma2_0) -> np.ndarray:
     s2 = np.empty(len(e))
     s2[0] = sigma2_0
     for t in range(1, len(e)):
@@ -48,12 +70,36 @@ def garch_variance(eps, omega, alpha, beta, sigma2_0) -> np.ndarray:
     return s2
 
 
-def garch_loglik(eps, omega, alpha, beta, sigma2_0) -> float:
-    e = np.asarray(eps, dtype=float)
-    s2 = garch_variance(e, omega, alpha, beta, sigma2_0)
+def _loglik(e, omega, alpha, beta, sigma2_0) -> float:
+    """Unchecked log-likelihood used inside the optimiser (-inf for an invalid variance path)."""
+    s2 = _variance(e, omega, alpha, beta, sigma2_0)
     if np.any(s2 <= 0) or not np.all(np.isfinite(s2)):
         return -np.inf
     return float(-0.5 * np.sum(LOG2PI + np.log(s2) + e ** 2 / s2))
+
+
+def garch_variance(eps, omega, alpha, beta, sigma2_0) -> np.ndarray:
+    """Conditional variances sigma^2_t for t = 0..n-1 (sigma^2_0 given). Inputs must be finite."""
+    return _variance(_check_inputs(eps, omega, alpha, beta, sigma2_0), omega, alpha, beta, sigma2_0)
+
+
+def garch_loglik(eps, omega, alpha, beta, sigma2_0) -> float:
+    """Gaussian log-likelihood. Non-finite inputs raise; finite parameters that give a
+    non-positive variance return -inf (so optimisers can probe outside the constraints)."""
+    return _loglik(_check_inputs(eps, omega, alpha, beta, sigma2_0), omega, alpha, beta, sigma2_0)
+
+
+def _check_starts(starts) -> tuple:
+    try:
+        pairs = tuple((float(a), float(b)) for a, b in starts)
+    except (TypeError, ValueError):
+        raise ValueError("starts must be (alpha, beta) pairs") from None
+    if not pairs:
+        raise ValueError("starts must contain at least one (alpha, beta) pair")
+    for a, b in pairs:
+        if not (np.isfinite(a) and np.isfinite(b) and a >= 0 and b >= 0 and a + b < 1):
+            raise ValueError(f"invalid start (alpha={a}, beta={b}): need finite alpha, beta >= 0, alpha + beta < 1")
+    return pairs
 
 
 @dataclass
@@ -90,7 +136,12 @@ def _hessian(f, x, h=1e-4):
 
 
 def fit_garch(returns, demean: bool = True, starts=DEFAULT_STARTS, min_obs: int = 250) -> GarchFit:
-    r = pd.Series(returns, dtype=float).dropna().to_numpy()
+    r = _finite("returns", pd.Series(returns, dtype=float).to_numpy())   # NaN / inf rejected, not dropped:
+    if not isinstance(demean, (bool, np.bool_)):                           # dropping would splice the recursion
+        raise ValueError("demean must be True or False")
+    if isinstance(min_obs, bool) or not isinstance(min_obs, (int, np.integer)) or min_obs < 1:
+        raise ValueError("min_obs must be a positive integer")
+    starts = _check_starts(starts)
     n = len(r)
     if n < 20:
         raise ValueError("GARCH needs at least 20 returns (250+ recommended)")
@@ -99,7 +150,7 @@ def fit_garch(returns, demean: bool = True, starts=DEFAULT_STARTS, min_obs: int 
     v0 = float(e.var())
     if v0 <= 0:
         raise ValueError("returns have zero variance")
-    nll = lambda p: -garch_loglik(e, p[0], p[1], p[2], v0)                         # noqa: E731
+    nll = lambda p: -_loglik(e, p[0], p[1], p[2], v0)                         # noqa: E731
     cons = [{"type": "ineq", "fun": lambda p: 1 - 1e-6 - p[1] - p[2]}]
     bounds = [(1e-8 * v0, 10 * v0), (0.0, 1.0), (0.0, 1.0)]
     rows, best = [], None
@@ -141,7 +192,7 @@ def fit_garch(returns, demean: bool = True, starts=DEFAULT_STARTS, min_obs: int 
         warnings.append("Hessian singular: standard errors unavailable")
     pers = a + b
     omega = om / SCALE ** 2
-    s2 = garch_variance(e, om, a, b, v0) / SCALE ** 2
+    s2 = _variance(e, om, a, b, v0) / SCALE ** 2
     loglik = float(-best.fun + n * np.log(SCALE))      # back to original return units
     return GarchFit(omega, a, b, mu, loglik, n, conv, pers,
                     omega / (1 - pers) if pers < 1 else np.inf, se, s2, float(e[-1] / SCALE), warnings, starts_df)
@@ -149,8 +200,8 @@ def fit_garch(returns, demean: bool = True, starts=DEFAULT_STARTS, min_obs: int 
 
 def garch_forecast(fit: GarchFit, horizon: int) -> np.ndarray:
     """Per-period variance forecasts sigma^2_{T+1} .. sigma^2_{T+h} (in return units squared)."""
-    if horizon < 1:
-        raise ValueError("horizon must be at least 1")
+    if isinstance(horizon, bool) or not isinstance(horizon, (int, np.integer)) or horizon < 1:
+        raise ValueError("horizon must be a positive integer")
     s2_next = fit.omega + fit.alpha * fit.last_eps ** 2 + fit.beta * fit.sigma2[-1]
     h = np.arange(horizon)
     if fit.persistence >= 1:
@@ -160,8 +211,14 @@ def garch_forecast(fit: GarchFit, horizon: int) -> np.ndarray:
 
 def simulate_garch(omega, alpha, beta, n, seed=0, burn=1000, mu=0.0) -> np.ndarray:
     """Gaussian GARCH(1,1) returns (for tests); starts at the unconditional variance."""
+    _scalars(omega=omega, alpha=alpha, beta=beta, mu=mu)
+    if not (omega > 0 and alpha >= 0 and beta >= 0):
+        raise ValueError("simulation needs omega > 0, alpha >= 0 and beta >= 0")
     if alpha + beta >= 1:
         raise ValueError("simulation needs alpha + beta < 1")
+    for name, v, lo in (("n", n, 1), ("burn", burn, 0)):
+        if isinstance(v, bool) or not isinstance(v, (int, np.integer)) or v < lo:
+            raise ValueError(f"{name} must be an integer >= {lo}")
     rng = np.random.default_rng(seed)
     z = rng.standard_normal(n + burn)
     s2 = omega / (1 - alpha - beta)
