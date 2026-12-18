@@ -1,404 +1,471 @@
-# Futures & Derivatives Strategy Backtesting
+# Multi-Market Derivatives Research & Backtesting Platform
 
-A futures research, backtesting and **paper-trading** platform for two markets:
-**CME E-mini S&P 500 (ES)** via Databento GLBX.MDP3, and **NSE NIFTY 50 futures** via Zerodha
-Kite Connect. Market-specific adapters feed a shared engine: one strategy interface, one risk
-manager, one order model and one evaluation protocol. Live trading is disabled.
+**Event-level market data infrastructure and backtesting for CME futures and NSE F&O, in Python.**
 
-> **Status (honest summary).** The research engines, strategies, risk management, Monte Carlo,
-> paper trading and both market adapters are implemented and covered by 150 tests. Results so
-> far use real **public** data (Yahoo Finance daily and 5-minute, including a NIFTY *index*
-> proxy) and clearly labelled **synthetic** tick data. No licensed Databento tick data and no
-> Kite credentials were available, so the CME tick loader is verified on Databento's public
-> sample records only, and the Kite adapter against mocked responses only. No strategy shows a
-> statistically convincing out-of-sample edge (see results 9).
+A research platform that takes exchange and vendor market data from raw delivered files to
+validated, labelled, chronologically replayable events: contract identity across exchanges,
+exchange-aware storage, data-quality gates, provenance on every row, multi-source replay and
+order-book reconstruction from NSE's historical order and trade files. It runs alongside an
+event-driven tick backtester and a set of CME / NSE futures and options studies whose outputs
+are protected by bit-for-bit regression tests.
 
-**Documentation:**
-[Architecture](docs/ARCHITECTURE.md) | [Data provenance](docs/DATA_PROVENANCE.md) |
-[CME integration](docs/CME_INTEGRATION.md) | [NSE integration](docs/NSE_INTEGRATION.md) |
-[Kite setup](docs/KITE_SETUP.md) | [Strategies](docs/STRATEGY_METHODOLOGY.md) |
-[Backtesting](docs/BACKTESTING_METHODOLOGY.md) | [Risk](docs/RISK_MANAGEMENT.md) |
-[Testing](docs/TESTING.md) | [Paper trading](docs/PAPER_TRADING.md) |
-[Limitations](docs/KNOWN_LIMITATIONS.md) | [Tick engine](docs/TICK_ENGINE.md) |
-[Interview preparation](docs/INTERVIEW_PREPARATION.md)
+![Python](https://img.shields.io/badge/python-3.11-blue)
+![Tests](https://img.shields.io/badge/tests-280%20passing-brightgreen)
+![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-The original research framework for **futures and options on futures** is event-driven.
-It simulates trading at the level of individual contracts (multipliers, tick sizes, commissions,
-slippage, market impact, daily variation margin, margin limits) and uses that engine to study
-four strategy families:
+**Docs:** [Event data](docs/EVENT_DATA.md) · [NSE historical data](docs/NSE_HISTORICAL_DATA.md) ·
+[NSE integration](docs/NSE_INTEGRATION.md) · [CME integration](docs/CME_INTEGRATION.md) ·
+[Tick engine](docs/TICK_ENGINE.md) · [Data provenance](docs/DATA_PROVENANCE.md) ·
+[Architecture](docs/ARCHITECTURE.md) · [Testing](docs/TESTING.md) ·
+[Known limitations](docs/KNOWN_LIMITATIONS.md)
 
-1. **Multi-asset trend following** across 19 futures (equity indices, rates, energy, metals,
-   agriculture, FX)
-2. **Inter-market spread mean reversion** (Treasury curve, gold/silver, S&P/Nasdaq, corn/wheat,
-   EUR/GBP)
-3. **Options volatility risk premium**: Black-76 pricing, Greeks and delta-hedged short straddles,
-   with daily Greek P&L attribution
-4. **Tick-by-tick microstructure**: order-book imbalance signals, latency and fee sensitivity,
-   time/tick/volume/dollar bars
+---
 
-Since v1.1 / v2.0 it also includes:
+## Contents
 
-5. **An event-driven tick-by-tick engine** (`fdsb.tick`): standard L1 / L2 (MBP-N) / L3 (MBO)
-   event schema, data validation, Parquet + DuckDB storage, market and limit orders, multi-level
-   depth consumption, partial fills, five-stage order timestamps, latency, slippage and fees
-6. **Monte Carlo and statistical risk simulation** (`fdsb.simulation`): trade-sequence Monte
-   Carlo, risk of ruin, moving / stationary block bootstrap confidence intervals, and execution
-   stress testing
+- [Key capabilities](#key-capabilities)
+- [Architecture](#architecture)
+- [Data labels: actual, synthetic, fixture, reconstructed](#data-labels-actual-synthetic-fixture-reconstructed)
+- [Multi-market event data](#multi-market-event-data)
+- [NSE historical F&O order and trade ingestion](#nse-historical-fo-order-and-trade-ingestion)
+- [Chronological multi-source replay](#chronological-multi-source-replay)
+- [NSE order-book reconstruction](#nse-order-book-reconstruction)
+- [CME compatibility and regression protection](#cme-compatibility-and-regression-protection)
+- [Supported data formats](#supported-data-formats)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Testing](#testing)
+- [Research studies](#research-studies)
+- [Limitations](#limitations)
+- [Project structure](#project-structure)
 
-7. **CME Databento integration** (`fdsb.tick.databento`): DBN loader for mbp-10, trades, mbo,
-   definition, statistics and status; F_LAST packet gating, CLEAR / STATUS / snapshot handling,
-   CME L3 semantics, dated symbology, CME sessions
-8. **NSE adapter and Zerodha Kite Connect** (`fdsb.india`, `fdsb.brokers.kite`): dated instrument
-   master, expiry-aware contract selection and explicit rolls, NSE sessions, Zerodha charges,
-   Kite REST (historical with OI, instruments, quotes), a WebSocket ticker (binary parser,
-   reconnects) and a guarded live broker
-9. **Candle strategies with chronological evaluation** (`fdsb.trading`): MA crossover, momentum,
-   mean reversion, VWAP reversion and depth imbalance; train / validation / test protocol, risk
-   manager with kill switch, sensitivity analysis
-10. **Paper trading** (`fdsb.trading.paper`): the same strategy and risk path as the backtester,
-    a depth-aware paper broker, JSONL execution log and kill switch. PAPER mode only.
+---
 
-It also covers **contract roll mechanics** (back-adjusted and ratio-adjusted continuous
-contracts) and shows why naive continuous series produce misleading backtests.
+## Key capabilities
+
+| Area | What it does |
+|---|---|
+| **Event data model** | One schema for trades, quotes (any depth, with order counts) and order-level messages, with exchange, contract identity, data class, granularity and provenance on every row |
+| **Contract identity** | Exchange-independent keys for futures and CE / PE options (`NSE:NFO:NIFTY:OPT:2026-12-29:26000:CE`), decimal strikes, dated token mapping that survives token reuse after expiry |
+| **NSE F&O ingestion** | Parser for NSE Data & Analytics historical order and trade files, built from the official specification (v1.19) and verified on NSE's official sample (600,000 records) |
+| **Provider adapters** | NSE historical files, Databento (CME), explicit-schema vendor CSV, Kite WebSocket captures - one ingestion path, raw files preserved byte-for-byte |
+| **Exchange-aware storage** | Parquet partitioned by data class, exchange, dataset, exchange trade date and underlying; DuckDB queries |
+| **Data quality** | Per-contract report and gate: duplicates, ordering, timestamp integrity, sequence gaps, session coverage, missing days, stale quotes, invalid books |
+| **Replay** | Bounded-memory chronological merge of any number of sources with deterministic tie-breaking and integrity checks |
+| **Order-book reconstruction** | Per-contract L3 books from NSE order + trade files, 5-level snapshots with order counts, inferred trade aggressor |
+| **Tick backtester** | Event-driven engine: market / limit orders, depth walking, partial fills, five-stage latency timestamps, stale-book and halt gating |
+| **Research** | CME / NSE futures and options studies, Black-76 Greeks, Monte Carlo, block bootstrap, chronological train / validation / test evaluation |
+| **Regression safety** | Golden bit-for-bit tests of the tick engine and byte-identical regeneration of all nine report pipelines |
 
 ---
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    subgraph Sources["Delivered data (raw files)"]
+        NSE["NSE Data #amp; Analytics<br/>F#amp;O orders / trades"]
+        DBN["Databento DBN<br/>CME GLBX.MDP3"]
+        CSV["Vendor CSV exports"]
+        KITE["Kite WebSocket<br/>captures"]
+    end
+
+    subgraph Ingest["Provider adapters"]
+        RAW["Raw store<br/>byte-exact, SHA-256, read-only"]
+        NORM["Normalise + validate<br/>records"]
+        LABEL["Label rows<br/>class, granularity,<br/>contract identity, provenance"]
+    end
+
+    subgraph Core["Market-independent event layer"]
+        CAL["Exchange calendars<br/>CME / NSE"]
+        STORE[("Event store<br/>Parquet + DuckDB")]
+        QA["Data-quality<br/>report + gate"]
+        REPLAY["Chronological<br/>multi-source replay"]
+    end
+
+    subgraph Use["Research"]
+        BOOK["NSE order-book<br/>reconstruction"]
+        ENGINE["Tick backtester<br/>(single instrument)"]
+        STUDY["Features, studies,<br/>reports"]
+    end
+
+    NSE & DBN & CSV & KITE --> RAW --> NORM --> LABEL --> STORE
+    CAL --> STORE
+    STORE --> QA --> REPLAY
+    REPLAY --> BOOK --> STORE
+    REPLAY --> STUDY
+    STORE --> ENGINE --> STUDY
 ```
-                 ┌──────────────┐  MarketEvent   ┌────────────┐  SignalEvent (target contracts)
-  bars (OHLCV) ─►│  Backtester  │───────────────►│  Strategy  │──────────────┐
-                 └──────┬───────┘                └────────────┘              ▼
-                        │ mark-to-market                               ┌────────────┐
-                        │ (variation margin)                           │ Portfolio  │ margin cap,
-                        ▼                                              │            │ position buffer
-                 ┌──────────────┐   FillEvent    ┌──────────────┐ Order└─────┬──────┘
-                 │  Portfolio   │◄───────────────│  Execution   │◄──────────┘
-                 └──────────────┘                └──────────────┘
-                                   next-bar open + slippage ticks + sqrt impact + commission
+
+* **Markets are modules, not branches in shared code.** `fdsb.events` knows nothing about NSE
+  or CME; `fdsb.india` and `fdsb.tick` provide calendars, contract masters and adapters. The
+  event core never imports market or broker code (tested).
+* **No broker dependency.** Historical research installs and runs without broker SDKs or
+  network clients; the Kite adapter is an optional extra.
+* **Nothing is guessed silently.** Ambiguous exchange semantics are explicit parameters,
+  unverified layouts are opt-in, and anomalies are counted and reported, never repaired.
+
+---
+
+## Data labels: actual, synthetic, fixture, reconstructed
+
+Every event frame carries exactly **one data class** and **one granularity**, enforced on
+write and re-checked on read.
+
+| Data class | Meaning |
+|---|---|
+| `actual` | Recorded market data from a licensed or published source; its raw file is preserved and hashed |
+| `synthetic` | Generated by a model or simulator; never presented as market data |
+| `fixture` | Test-only records: hand-built, or vendor / exchange **sample** files (e.g. NSE's official sample) |
+| `reconstructed` | Derived deterministically from `actual` events, e.g. order books rebuilt from order messages |
+
+| Granularity | One row is |
+|---|---|
+| `order_level` | an order message (entry / modify / cancel) |
+| `trade_tick` | a trade print |
+| `l1_tick` | a change of the book (top of book or price levels) |
+| `depth_snapshot` | a periodic or conflated snapshot - **not** exchange-level tick data |
+
+Rules enforced in code: there is no candle granularity and OHLC frames are rejected (candles
+are never turned into ticks); Kite data can only be `depth_snapshot`; `actual` data must name
+its preserved raw files; `reconstructed` data must name its parents; classes never mix in a
+frame, a file or a store directory.
+
+---
+
+## Multi-market event data
+
+**Contract identity** (`fdsb.events.contracts`). A contract is named by what it is - exchange,
+segment, underlying, kind, expiry, strike, CE/PE - never by a vendor token. A dated
+`ContractRegistry` maps tokens to contracts only within their validity window, so NSE's token
+reuse after expiry resolves correctly. `UnderlyingAliases` maps vendor spellings explicitly
+(e.g. Kite's index `NIFTY 50` -> `NIFTY`) and keeps the original name.
+
+**NSE contract master** (`fdsb.india.contracts`). FUT / CE / PE contracts from dated
+instrument snapshots; lot and tick size looked up as of the date (never from a later
+snapshot); option chains; listed expiries, with weekly / monthly classification labelled as
+*inferred* unless authoritative contract data is supplied.
+
+**Exchange calendars.** CME keeps its existing session logic (17:00 CT trade-date roll). The
+NSE calendar uses IST trade dates, a published holiday list, special sessions and
+effective-dated hours. F&O pre-open is deliberately unsupported until verified.
+
+**Event store** (`fdsb.events.store`).
+
+```
+data/events/<data_class>/exchange=<EX>/dataset=<dataset>/trade_date=YYYY-MM-DD/
+    underlying=<UNDERLYING>/part-<provenance id>.parquet   (+ .provenance.json)
 ```
 
-* **Contract-level P&L.** P&L is contracts × price change × multiplier, settled daily. It never
-  uses percentage returns, so the engine handles WTI crude settling at **-$37.63 on 20 April 2020**
-  correctly (there is a unit test for it).
-* **No look-ahead.** Decisions are made at the close of bar *t* and filled at the open of bar
-  *t + latency*. A causality test recomputes every signal on truncated data and checks it is
-  identical.
-* **Execution costs.** Slippage is 1 tick plus a square-root market-impact term in order size
-  relative to 20-day volume, and commission is $2 per contract per side.
-* **Risk controls.** Positions are sized to a volatility target (EWMA dollar volatility per
-  contract, with an instrument diversification multiplier). The whole book is scaled down if
-  initial margin would exceed 50% of equity, and a 10% position buffer suppresses small trades.
+Trade dates come from each row's exchange calendar; a day's option chain is one file sorted by
+contract and time; writes are atomic; re-ingesting the same raw file is detected; DuckDB SQL
+runs over a view of the selected files.
 
-## Quick start (Windows PowerShell)
+**Data quality and provenance** (`fdsb.events.quality`, `fdsb.events.provenance`). The
+per-contract quality report covers duplicates, out-of-order rows, bad timestamps, capture
+before exchange time, sequence regressions and jumps, events outside the session, trading
+days without events, session coverage and in-session gaps, stale quotes and invalid books.
+`gate()` fails on any breached threshold - by default also when an exchange's holiday list is
+missing, because a missing day cannot then be told from a holiday. Every report starts with
+a provenance header naming provider, dataset, class, granularity, timestamp meaning and the
+SHA-256 of the raw files.
 
-Tested on **Python 3.11.9**.
+---
 
-```powershell
-cd futures-derivatives-strategy-backtesting   # your clone of the repository
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+## NSE historical F&O order and trade ingestion
+
+`fdsb.india.nse_hist` parses NSE Data & Analytics' *Historical Order & Trade* files for the F&O
+segment, built field-by-field from the official specification v1.19.
+
+| Layout | Record | Trade dates | Verified on |
+|---|---|---|---|
+| Orders, full | 112 bytes | from 01-Feb-2022 | specification + **NSE official sample** |
+| Trades, full | 124 bytes | from 07-Sep-2020 | specification + **NSE official sample** |
+| Orders / trades, trim | 91 / 103 bytes | from 18-May-2026 | specification, synthetic tests |
+| Orders / trades, older full | 111 / 123 bytes | before 2022 / 2020 | derived from the spec's size-change table; opt-in only |
+
+* **Validation of every record:** fixed length and LF framing, documented codes, numeric
+  fields, expiry dates, futures / option consistency, stop-loss and market-order rules,
+  positive prices and quantities, and every timestamp on the file's trade date.
+  Malformed files are rejected, or bad records are listed by rule and record number.
+* **Timestamps:** exact integer conversion of jiffies (1/65,536 s), checked against the
+  specification's worked example.
+* **Integrity:** trigger files (MD5 / size) are verified; raw files are preserved and hashed.
+* **Quantities** stay in lots, as delivered.
+
+On NSE's official sample (300,000 order and 300,000 trade records), every record parses with
+zero rule violations. Findings are reported as-is: the sample decodes to 03:00-10:31 IST
+(time-shifted or from a test environment), contains 19 repeated records, and pads with a
+literal `b` exactly as the specification prints it. Details:
+[docs/NSE_HISTORICAL_DATA.md](docs/NSE_HISTORICAL_DATA.md).
+
+---
+
+## Chronological multi-source replay
+
+`fdsb.events.replay.replay(sources)` merges any number of time-ordered sources - per-contract
+frames, NSE stream files, event-store files - into one chronological stream:
+
+* **Bounded memory:** watermark merge; rows are emitted once no open source can still produce
+  an earlier timestamp.
+* **Deterministic ties:** timestamp, source priority, source id, position. NSE order messages
+  precede the trades they cause at the same jiffy.
+* **Integrity:** a source going back in time (within or across chunks), non-positive
+  timestamps or non-increasing per-contract sequences raise an error naming source and row.
+* **Provenance:** every row keeps `source_id` and a global `replay_seq`.
+* **Speed:** ~445,000 rows/s merging 20 sources.
+
+---
+
+## NSE order-book reconstruction
+
+`fdsb.india.nse_book.reconstruct_book` rebuilds per-contract L3 books from NSE order and trade
+files and emits a 5-level price snapshot (with order counts) after every timestamp at which a
+book changed, plus every trade with an inferred aggressor. Its rules were measured on the
+genuine sample, not assumed:
+
+| Finding (NSE official sample) | Rule |
+|---|---|
+| Fully filled orders receive no further order message | fills are applied from the trades file |
+| Combination orders reuse one order number across legs | orders keyed by (contract, order number); combinations kept out of the outright book |
+| IOC orders: entry, then a cancel of the remainder | IOC rests until its cancel; market orders never rest |
+| One side has an order message at the trade time in 98.9% of trades | that side is the aggressor; otherwise aggressor unknown, with the reason |
+
+**Results on the sample** (common window: 300,000 order messages, 1,499 trades):
+**0 crossed books** in 231,800 snapshots, the passive order sat at the trade price in
+**100%** of checkable trades, and the snapshot logic matches the reference L3 book on a
+seeded random stream. The exchange specification does not define whether a modify message
+carries the total or the remaining quantity, so `modify_quantity` is a required, explicit
+choice; on the sample the "remaining" reading produces no quantity anomalies and the "total"
+reading five. Output is labelled `reconstructed` (or `fixture` from sample inputs) with the
+parent files' hashes.
+
+---
+
+## CME compatibility and regression protection
+
+The multi-market layer was added without changing CME behaviour:
+
+* **Golden regression tests** hash the complete output of six `TickBacktester` scenarios
+  (taker, maker, latency / slippage / thin book, probabilistic passive fills, stale-quote
+  gating, halts and book clears) bit-for-bit.
+* **All nine report pipelines** (`python -m fdsb all`) regenerate **byte-identical** reports.
+* CME session handling, the Databento loader and the tick engine are unchanged. The Databento
+  adapter wraps the existing loader, and its output equals the legacy loader bit-for-bit.
+* **Dependency isolation tests** import and run the core with broker packages blocked.
+
+---
+
+## Supported data formats
+
+| Source | Format | Granularity | Status |
+|---|---|---|---|
+| NSE Data & Analytics, F&O historical orders / trades | fixed-width `.DAT` / `.DAT.gz` + `.trg` | order_level / trade_tick | verified on NSE's official sample |
+| Databento, CME GLBX.MDP3 | DBN: `mbo`, `mbp-10`, `mbp-1`, `trades` (+ definition, statistics, status) | order_level / l1_tick / trade_tick | verified on Databento's public sample records |
+| Vendor exports (e.g. TrueData, Global Datafeeds) | CSV with an explicit JSON / dict schema | any one per schema | tested on hand-built fixtures |
+| Zerodha Kite WebSocket | recorded binary frames (JSONL capture) | depth_snapshot only | tested on hand-built frames |
+| Kite instrument dump | CSV snapshots | contract master | tested on hand-built fixtures |
+| Daily / intraday OHLCV (Yahoo Finance) | CSV | candles for candle studies only | real public data; never converted to ticks |
+
+No licensed NSE, Databento or vendor tick dataset has been ingested, so **no result in this
+repository is a real-market tick-level validation**.
+
+---
+
+## Installation
+
+Tested on **Python 3.11.9** (Windows; POSIX commands are equivalent).
+
+```bash
+git clone https://github.com/koushiksoppa/futures-derivatives-strategy-backtesting.git
+cd futures-derivatives-strategy-backtesting
+python -m venv .venv
+.venv\Scripts\activate            # PowerShell: .\.venv\Scripts\Activate.ps1 - POSIX: source .venv/bin/activate
 pip install -r requirements-lock.txt
 pip install -e . --no-deps
-pip install -r requirements-databento.txt   # optional (after -e): Databento reader
-python scripts\fetch_databento_samples.py  # optional: public Apache-2.0 samples for 4 tests
-pytest -q                                   # 150 tests
-python -m fdsb india                        # NIFTY vs ES candle strategies  -> reports\india_nifty_strategies.md
-python -m fdsb paper                        # paper-trading demo (synthetic) -> reports\paper_trading_demo.md
-python -m fdsb all                          # every report (~13 minutes)
 ```
 
-Equivalent POSIX commands:
+Optional extras:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate                 # Windows PowerShell: .venv\Scripts\Activate.ps1
-pip install -r requirements-lock.txt      # exact, tested dependency versions
-pip install -e . --no-deps                # makes `python -m fdsb` importable
+pip install -r requirements-databento.txt   # Databento DBN reader (install after the line above)
+pip install -e ".[kite]"                    # Kite adapter network clients
+python scripts/fetch_nse_samples.py         # NSE's official F&O sample -> tests/fixtures/nse (git-ignored)
+python scripts/fetch_databento_samples.py   # Databento public samples -> tests/fixtures/databento (git-ignored)
 ```
 
-`requirements.txt` / `pyproject.toml` hold minimum versions (`pip install -e ".[dev]"` resolves
-them yourself). Without the editable install, prefix commands with `PYTHONPATH=src`.
+Market data - including sample data - is never committed; the fetch scripts download it into
+git-ignored folders and pin its SHA-256.
+
+---
+
+## Quick start
+
+**1. NSE historical F&O files -> validated events -> order books** (after
+`python scripts/fetch_nse_samples.py`):
+
+```python
+from fdsb.india.nse_hist import ingest_nse_file
+from fdsb.india.nse_book import reconstruct_book
+
+kw = dict(data_class="fixture", trade_date="2024-04-10", variant="full")
+orders, _ = ingest_nse_file("tests/fixtures/nse/FAO/FAO_Orders_DDMMYYYY_XX.txt", file_kind="orders", **kw)
+trades, _ = ingest_nse_file("tests/fixtures/nse/FAO/FAO_Trades_DDMMYYYY_XX.txt", file_kind="trades", **kw)
+print(orders.rows, trades.rows, len(orders.contracts))          # 300000 300000 2210
+
+book, report, prov = reconstruct_book(orders.events, trades.events, modify_quantity="remaining",
+                                      window="common",            # the sample files cover different spans
+                                      orders_provenance=orders.provenance,
+                                      trades_provenance=trades.provenance)
+s = report.summary()
+print(s["snapshots"], s["crossed_snapshots"], round(s["aggressor_inferred_share"], 3))  # 231800 0 0.989
+```
+
+**2. No download needed - label events, gate on quality, backtest:**
+
+```python
+from fdsb.microstructure.ticks import generate_ticks
+from fdsb.tick import TickBacktester, synthetic_events, validate_events
+from fdsb.tick.strategies import ImbalanceStrategy
+from fdsb.events import ContractId, Provenance, annotate
+from fdsb.events.quality import QualityThresholds, quality_report
+
+raw = validate_events(synthetic_events(generate_ticks(n_days=1, session_hours=0.5, seed=7), seed=7))[0]
+prov = Provenance("fdsb", "generate_ticks", "synthetic", "l1_tick", "fdsb.tick.io", timestamp_source="generated")
+events = annotate(raw, prov, ContractId.future("CME", "GLBX", "ES", "2026-03-20"))
+
+report = quality_report(events)
+report.gate(QualityThresholds(max_stale_rate=0.05))              # raises DataQualityError on failure
+print(report.to_markdown(prov).splitlines()[2])                  # provenance header
+
+result = TickBacktester(events, ImbalanceStrategy(mode="taker"), "ES=F").run()
+print(result.stats["fills"], result.stats["net_pnl"])            # 108 534.0  (synthetic data)
+```
+
+**3. Research reports:**
 
 ```bash
-python -m fdsb trend          # multi-asset trend following                (~30 s)
-python -m fdsb spreads        # inter-market spreads
-python -m fdsb options        # volatility risk premium (Black-76)
-python -m fdsb ticks          # tick-level microstructure (vectorised study)
-python -m fdsb rolls          # continuous-contract construction
-python -m fdsb tickengine     # event-driven tick backtest, features, latency (~5 min)
-python -m fdsb montecarlo     # Monte Carlo, bootstrap, execution stress     (~8 min; run tickengine first)
-python -m fdsb all            # everything above, in order -> reports/*.md (~15 min)
-python -m fdsb download       # refresh the daily data snapshot
-python -m fdsb india          # NIFTY 50 vs ES candle strategies (~15 s)
-python -m fdsb paper          # paper-trading demo on synthetic Kite-format ticks (~20 s)
-pytest                        # 150 tests (4 need the public Databento fixtures - see below)
+python -m fdsb all        # all nine report pipelines -> reports/*.md (~20 minutes)
 ```
 
 ---
 
-## Results
+## Testing
 
-### 1. Multi-asset trend following (2013-2026, 15% vol target, net of costs)
+```bash
+pytest -q
+```
 
-| | Trend (EWMA ensemble) | Donchian 55/20 | Long-only risk parity | S&P 500 futures |
-|---|---|---|---|---|
-| CAGR | 4.6% | -0.3% | 2.2% | 11.8% |
-| Sharpe | 0.33 | 0.04 | 0.21 | 0.74 |
-| Max drawdown | -41.4% | -36.2% | -47.2% | -34.5% |
-| Correlation to S&P 500 | **0.02** | -0.07 | 0.46 | 1.00 |
+**Latest verified results (18 Dec 2026, Python 3.11.9):** **280 passed**; the six golden
+tick-engine scenarios are bit-identical, and all nine report pipelines regenerate
+byte-identical reports.
 
-**Crisis alpha**: cumulative return during stress periods.
-
-| | Trend | Donchian | S&P 500 futures |
-|---|---|---|---|
-| COVID crash (Feb-Mar 2020) | **+18.6%** | +13.9% | -34.1% |
-| 2022 inflation / rate shock | **+39.5%** | +10.5% | -18.4% |
-| Q4 2018 sell-off | -5.0% | +3.8% | -19.8% |
-
-The trend system is uncorrelated with equities on average and pays off in prolonged sell-offs,
-which is the reason managed-futures strategies are held. Its stand-alone Sharpe is modest,
-consistent with the industry's weak 2013-2019 period. Execution matters: each extra tick of
-slippage costs about 0.8% of CAGR (5.4% at 0 ticks, 2.1% at 4 ticks).
-
-![Trend](reports/figures/trend_equity.png)
-
-### 2. Options on futures - volatility risk premium (2010-2026)
-
-ATM implied vol (0.9 × VIX) exceeded subsequently realised 21-day S&P 500 volatility on
-**75% of days**, by 1.8 vol points on average. A monthly short ATM straddle programme
-(short notional = 50% of equity) results:
-
-| | Delta-hedged | Unhedged | S&P 500 |
-|---|---|---|---|
-| CAGR | 1.7% | 2.6% | 11.2% |
-| Sharpe | **0.68** | 0.47 | 0.70 |
-| Max drawdown | -7.0% | -12.8% | -33.9% |
-| Skew | **-4.9** | -0.3 | -0.4 |
-
-**Greek P&L attribution (delta-hedged, $m):** theta **+23.4**, gamma **-19.0**, vega -0.7,
-costs -1.7, delta/hedge cancel (+1.5 / -1.5). The premium comes from time decay exceeding
-the cost of realised moves. Delta hedging removes direction but not crash risk: the worst days
-(16 Mar 2020, 12 Mar 2020, 5 Feb 2018 "Volmageddon") are gamma and vega shocks. The report also
-includes a sensitivity grid over the IV/VIX assumption and position size.
-
-![Greek attribution](reports/figures/greek_attribution.png)
-
-### 3. Tick-level microstructure (synthetic order book)
-
-On 1M+ quote and trade events, an order-book-imbalance strategy that crosses the spread was
-calibrated on session 1 and tested on sessions 2-5:
-
-| Latency | 0 ms | 100 ms | 500 ms | 1 s |
-|---|---|---|---|---|
-| Avg gross edge (ticks) | 1.73 | 1.57 | 1.40 | 1.04 |
-| Net $ / trade | 20.9 | 19.0 | 16.8 | 12.3 |
-
-The edge decays steadily as latency grows, because the information in the book is already
-priced by the time a slow order arrives. Activity-based bars give near-Gaussian returns
-(Jarque-Bera 4.2 for dollar bars vs 44.7 for 1-minute time bars).
-
-> The tick data is **synthetic**, from a fully documented generator
-> (`fdsb/microstructure/ticks.py`). These numbers demonstrate the backtesting mechanics, not a
-> real-market edge. `load_ticks()` accepts real bid/ask/trade files in the same format.
-
-### 4. Roll mechanics and continuous contracts
-
-On a synthetic contango term structure (cost of carry with a mean-reverting convenience yield):
-
-| | Points |
+| Evidence | Tests |
 |---|---|
-| Actual P&L from holding and rolling the front contract | -4.26 |
-| Back-adjusted continuous series | **-4.26** |
-| Raw splice (what free "continuous" feeds provide) | +7.72 |
-| Spot price change | +7.08 |
+| Genuine records | NSE official sample (ingestion, field values, round trip, book reconstruction under both modify readings), Databento public samples (wrapper equals the legacy loader), the NSE specification's jiffy example |
+| Synthetic / hand-built | every NSE layout and 18 malformed-record rules, CSV and Kite adapters, calendars, contracts, store, quality report, replay, book rules, engine behaviour |
+| Regression | golden tick-engine hashes, dependency isolation, causality and no-look-ahead tests |
 
-A raw splice books the roll gaps as profit. Here it reports a gain where the trader actually
-lost money to negative roll yield.
-
-### 5. Inter-market spreads
-
-Five dollar-neutral spreads with rolling hedge ratios produced no robust edge after costs
-(equal-weight portfolio Sharpe -0.16). The cause traces back to section 4: Yahoo's front-month
-series are raw splices, so quarterly roll gaps (rates, equity indices, FX) appear as fake spread
-dislocations. Rebuilding on back-adjusted per-contract data is the obvious next step.
+Tests that need the downloaded samples are skipped when the samples are absent. Full list:
+[docs/TESTING.md](docs/TESTING.md).
 
 ---
 
-### 6. Event-driven tick engine (synthetic order book, out of sample)
+## Research studies
 
-Four 2-hour synthetic sessions (596k MBP-5 quote and trade events, labelled `synthetic=True`).
-Strategy parameters were chosen on session 1; sessions 2-4 are out of sample. The strategy
-trades the EWMA of L1 order-book imbalance, 1 ES contract, $2/contract/side.
+Completed studies built on the platform (full reports in [`reports/`](reports/)). They use real
+**public** daily / intraday data or clearly labelled **synthetic** tick data.
 
-| | Taker (market orders) | Maker (join touch, limit) |
+| Study | Data | Main result |
 |---|---|---|
-| Round trips | 1,263 | 975 |
-| Net P&L | $19,790 | $9,838 |
-| Win rate / profit factor | 57.9% / 1.62 | 53.5% / 1.36 |
-| Fees | $5,054 | $3,900 |
-| Limit-order fill ratio | - | 50.3% |
+| Multi-asset trend following (19 futures) | real daily, 2010-2026 | Sharpe 0.33, correlation to S&P 500 0.02, +18.6% in the COVID crash; 95% bootstrap Sharpe interval -0.15 to 0.83 |
+| Volatility risk premium (Black-76, short straddles) | real daily S&P 500 / VIX | delta-hedged Sharpe 0.68 with skew -4.9; theta +23.4m vs gamma -19.0m attribution |
+| Roll mechanics | synthetic term structure | raw splices report +7.72 points where the held contracts lost 4.26 |
+| Inter-market spreads | real daily | no robust edge after costs (Sharpe -0.16); raw-splice roll gaps distort spreads |
+| Tick engine: order-book imbalance | synthetic order book | out-of-sample taker P&L falls from $19.8k at 0 ms to $6.1k at 1 s latency - mechanics only |
+| Monte Carlo and execution stress | synthetic trades | one extra tick of cost turns +$8.8k into -$1.7k |
+| NIFTY 50 vs CME ES candle strategies | real daily / 5-minute, NIFTY index as proxy | no statistically meaningful out-of-sample edge; intraday VWAP reversion loses out of sample |
+| Paper trading | synthetic Kite-format ticks | same strategy and risk path as the backtester, paper execution only |
 
-| Order latency | 0-1 ms | 100 ms | 500 ms | 1 s |
-|---|---|---|---|---|
-| Net P&L (taker) | $19,790 | $16,488 | $12,345 | $6,138 |
+![Trend following](reports/figures/trend_equity.png)
 
-Out of sample, L1 imbalance has a 5-second rank IC of 0.26 against the future mid change. The
-edge exists **by construction** of the generator, so these numbers verify the engine and the
-workflow; they are not evidence of a real-market edge. Every fill records `ts_event`,
-`ts_observe`, `ts_submit`, `ts_arrival` and `ts_exec`. See
-[reports/tick_engine.md](reports/tick_engine.md) and [docs/TICK_ENGINE.md](docs/TICK_ENGINE.md).
+---
 
-### 7. Monte Carlo and statistical risk
+## Limitations
 
-* **Block bootstrap on real data.** The trend system's Sharpe of 0.33 (3,507 daily returns) has a
-  95% stationary-bootstrap interval of **-0.15 to 0.83**, and 9.3% of resamples have a Sharpe at
-  or below zero. Its -41% max drawdown has an interval of -67% to -25%. Fourteen years of data
-  cannot statistically separate this system from zero skill, which a single backtest number
-  hides.
-* **Trade-sequence Monte Carlo** (synthetic taker trades, $50k capital, 10,000 paths). The
-  5th-percentile terminal P&L is $14.7k and the 95th-percentile drawdown is -$1.6k. Adding one
-  extra tick of cost per round trip raises the probability of ending with a loss from 0% to
-  9.9%. Risk of ruin, defined as touching a 30% loss, is 0% in every case.
-* **Execution stress** (synthetic session 2). One tick of extra slippage, or a spread 1 tick
-  wider, turns +$8.8k into -$1.7k. 15 of 20 random degraded-execution scenarios lose money. The
-  edge is thinner than the spread.
+* **No real-market tick validation.** No licensed NSE, Databento or vendor dataset has been
+  ingested; the NSE and Databento paths are verified on official / public **sample** files.
+* **Execution engine is single-instrument.** `TickBacktester` replays one contract;
+  multi-contract replay and NSE book reconstruction feed research and storage, not a
+  multi-instrument execution backtest.
+* **NSE semantics not defined by the specification:** the modify quantity (explicit
+  parameter), stop-order activation (little evidence in the sample) and queue-priority rules
+  (usual exchange convention, unverified for NSE). NSE trades carry no aggressor flag; it is
+  inferred (98.9% on the sample).
+* **NSE sample** is time-shifted and its order file ends before its trade file, so
+  reconstruction was checked on 1,499 trades.
+* **Kite** support is limited to market data captures (`depth_snapshot`), tested on hand-built
+  frames and mocked REST responses; live order placement is disabled.
+* **Calendars:** an exchange holiday list must be supplied (the quality gate fails without it
+  unless overridden); F&O pre-open is unsupported.
+* **Tick engine model:** no queue-position model, no impact of own trades on later prices;
+  ~20,000 events/s replay throughput (profiled).
+* **Studies:** Yahoo continuous futures are not roll-adjusted; the options study uses
+  VIX-derived implied volatility, not traded option quotes; NIFTY futures results use the cash
+  index as a proxy.
 
-See [reports/monte_carlo_risk.md](reports/monte_carlo_risk.md).
+Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
-### 8. Real ES tick-data integration (CME Globex MDP 3.0 via Databento): Phase 1
-
-`fdsb.tick.databento` reads Databento DBN files (mbp-10, trades, mbo, definition,
-statistics, status) for individual ES expiries into the tick schema. It preserves exchange
-and capture timestamps, venue sequence numbers, instrument ids with dated symbology, flags,
-contract expiry and CME trade dates. The engine never acts on half-applied exchange events
-(F_LAST), handles book clears and trading halts, and refuses stale books. Real and synthetic
-data are stored and replayed separately.
-
-**Status:** the loader is verified only for format compatibility, on Databento's public
-sample records (ESH1, 2020-12-28). No licensed ES dataset has been ingested, so there is no
-real-market tick validation yet. Licensed data is never committed. To run the fixture tests,
-and for the free cost-quote procedure:
-
-```bash
-pip install -r requirements-databento.txt   # after pip install -e . (see note in that file)
-python scripts/fetch_databento_samples.py      # public Apache-2.0 samples -> git-ignored folder
-pytest tests/test_databento.py
-```
-
-Details: [docs/DATA_PROVENANCE.md](docs/DATA_PROVENANCE.md).
-
-### 9. NIFTY 50 vs CME ES: candle strategies (real public data, net of costs)
-
-Daily bars 2010-2026. Parameters chosen on **train** (2010-2018) only, checked on
-**validation** (2019-2021), reported once on **test** (2022-2026). Volatility-targeted lot
-sizing; Zerodha charges (NIFTY) or $2/contract (ES); slippage and spread assumptions; risk
-limits with a drawdown kill switch. NIFTY uses the **cash index as a futures proxy**.
-
-| Test-period Sharpe | MA crossover | Momentum | Mean reversion | Buy & hold |
-|---|---|---|---|---|
-| NIFTY 50 (index proxy) | 0.63 | 0.13 | 0.37 | **0.65** |
-| CME ES (front month) | **0.71** | 0.67 | 0.00 | 0.52 |
-
-* **NIFTY (index proxy):** no strategy beats buy & hold.
-* **ES:** trend strategies edge buy & hold, but on only 8-25 trades.
-* **Uncertainty:** for the NIFTY (index proxy) momentum strategy, the 95% stationary-bootstrap
-  interval on test Sharpe is **-0.96 to +1.20**.
-* **Conclusion:** none of these differences is statistically meaningful.
-* **Robustness:** sensitivity tables (fixed 5-lot sizing, to isolate one variable) show
-  returns falling monotonically with slippage and charges.
-* **Intraday VWAP reversion:** real ES and NIFTYBEES 5-minute data, ~60 sessions, VWAP reset at
-  each session open (17:00 CT for CME, 09:15 IST for NSE). It **loses money out of sample** in
-  both markets. ES is barely positive in train (Sharpe 0.84, profit factor 1.04), then negative in
-  validation (-6.9) and test (-9.6). NIFTYBEES is negative in every period (test -4.6).
-* **Monte Carlo (NIFTY proxy momentum, test trades + open position, from test-start equity):**
-  45.7% probability of a loss and 17.1% probability of touching -30%.
-
-Full tables, train/validation/test, Monte Carlo and monthly returns:
-[reports/india_nifty_strategies.md](reports/india_nifty_strategies.md).
-
-### 10. Paper trading (synthetic ticks, PAPER mode)
-
-* **Path tested:** Kite-format ticks (5-level depth) -> bar builder -> same strategy and risk
-  path as the backtester -> depth-aware paper broker with 50 ms latency -> JSONL log.
-* **Demo:** two synthetic sessions, 20 paper fills, no new entries from the 15:20 cut-off, flat at session end, no live orders
-  possible.
-* **Next step:** with Kite credentials the same trader runs on the live WebSocket feed (still
-  paper execution). See [docs/PAPER_TRADING.md](docs/PAPER_TRADING.md) and
-  [reports/paper_trading_demo.md](reports/paper_trading_demo.md).
-
-## Data and limitations
-
-* `data/raw/futures_*.csv`: daily OHLCV for 19 front-month futures from Yahoo Finance (2010-2026).
-  `vix_spx.csv` holds the S&P 500 index and VIX.
-* Yahoo continuous futures are **not roll-adjusted**. Trend results are affected less (roll gaps
-  are small relative to multi-week trends) than spreads. Use the `rolls` module with
-  per-contract data for production research.
-* Margins in `contracts.py` are indicative round numbers.
-* The options study uses VIX-derived implied vol and the index level as the underlying, not
-  traded option quotes. Assumptions are parameters, and their sensitivity is reported.
-* Tick data is synthetic (see above). The tick engine does not model queue position, hidden
-  liquidity or the impact of our own trades on later prices; replayed snapshots do not know
-  about our orders (see [docs/TICK_ENGINE.md](docs/TICK_ENGINE.md)).
-* Monte Carlo trade resampling assumes independent trades; stress-test ranges are assumptions,
-  not calibrated probabilities.
+---
 
 ## Project structure
 
 ```
 src/fdsb/
-├── contracts.py              # contract specs: multiplier, tick, margin, commission (CME/CBOT/NYMEX/COMEX/NSE)
-├── data.py                   # data snapshot + Yahoo Finance download
-├── rolls.py                  # roll schedules, back/ratio-adjusted continuous series, term-structure model
-├── engine/                   # events, execution simulator, portfolio accounting, backtest loop
-├── strategies/               # vol-target sizing, EWMA trend ensemble, Donchian, spread mean reversion
-├── options/                  # Black-76 price/Greeks/implied vol, short-straddle VRP study
-├── microstructure/           # tick generator/loader, bar sampling, imbalance strategy + latency sweep
-├── tick/                     # tick-by-tick engine
-│   ├── schema.py             #   standard L1/L2/L3 event schema + vendor provenance columns
-│   ├── databento.py          #   Databento DBN (CME MDP 3.0) loader, field mapping, ingestion
-│   ├── instruments.py        #   dated definitions, symbology, front-month rule
-│   ├── sessions.py           #   CME trade date and session phases (America/Chicago)
-│   ├── storage.py            #   real / synthetic separated Parquet store + manifests
-│   ├── validation.py         #   timestamp normalisation, duplicates, ordering, invalid quotes
-│   ├── io.py                 #   Parquet, DuckDB, CSV ingestion, labelled synthetic adapter
-│   ├── book.py               #   L3 market-by-order reconstruction (CME semantics) -> MBP-N
-│   ├── engine.py             #   event loop, market/limit orders, latency, fills, accounting
-│   ├── features.py           #   spread, microprice, imbalance, OFI, trade flow, realized vol
-│   ├── research.py           #   chronological predictive-power evaluation
-│   └── strategies.py         #   order-book imbalance strategy (taker / maker)
-├── simulation/               # monte_carlo.py, bootstrap.py, execution_stress.py
-├── trading/                  # market-agnostic core: contracts, candles, costs, orders, risk,
-│                             #   bar strategies, candle backtester, evaluation, paper trading, replay
-├── india/                    # NSE: Kite instrument master, sessions, Kite candles, contract series, proxies
-├── brokers/kite/             # Kite Connect: credentials, REST, WebSocket ticker, guarded live broker
-├── analytics/metrics.py      # CAGR, Sharpe, Sortino, Calmar, drawdown, VaR/CVaR, win rate, profit factor
-├── reporting/                # charts + markdown reports
-├── pipelines.py              # end-to-end studies (daily data)
-├── pipelines_tick.py         # tick engine + Monte Carlo studies
-├── pipelines_india.py        # NIFTY / ES candle strategies, paper-trading demo
-└── __main__.py               # CLI
-tests/                        # 150 tests: engines, causality, Black-76, rolls, tick engine, simulation,
-                              #   Databento, trading core, NSE adapter, Kite (mocked), paper trading
-scripts/                      # fetch public Databento samples, free cost quotation
-docs/TICK_ENGINE.md           # design notes: framework choice, schema, fill model, limitations
-docs/DATA_PROVENANCE.md       # data sources, licensing, real/synthetic separation, ingestion
-reports/                      # generated reports and figures (reports/data = cached tick results)
+├── events/          # market-independent event layer
+│   ├── classification.py   data classes, granularities, label rules
+│   ├── contracts.py        contract identity, dated token registry, underlying aliases
+│   ├── provenance.py       provenance records and report headers
+│   ├── schema.py           labelling and label checks for multi-contract frames
+│   ├── raw.py              immutable raw-file store
+│   ├── adapters.py         provider-adapter interface and ingestion
+│   ├── vendor_csv.py       explicit-schema vendor CSV adapter
+│   ├── calendar.py         exchange-calendar interface (CME, NSE)
+│   ├── store.py            exchange-aware Parquet / DuckDB event store
+│   ├── quality.py          data-quality report and gate
+│   └── replay.py           chronological multi-source replay
+├── india/           # NSE market module
+│   ├── nse_hist.py         NSE historical F&O order / trade adapter
+│   ├── nse_book.py         order-book reconstruction
+│   ├── contracts.py        F&O contract master (CE / PE, dated specs, tokens, chains)
+│   ├── calendar.py         NSE exchange calendar
+│   └── instruments.py, sessions.py, data.py
+├── tick/            # CME tick data and event-driven backtester
+│   ├── engine.py           tick backtester (latency, partial fills, gating)
+│   ├── databento.py        Databento DBN loader
+│   ├── databento_adapter.py  Databento as an event-layer adapter
+│   ├── book.py             L3 book (CME semantics)
+│   └── schema.py, validation.py, storage.py, sessions.py, features.py, ...
+├── brokers/kite/    # optional Kite adapter: WebSocket parser, snapshot adapter, REST client
+├── trading/         # candle backtester, costs, risk manager, evaluation, paper trading
+├── options/         # Black-76 pricing, Greeks, implied volatility, VRP study
+├── simulation/      # Monte Carlo, block bootstrap, execution stress
+├── engine/, strategies/, rolls.py, microstructure/, analytics/, reporting/
+└── pipelines*.py, __main__.py   # report pipelines and CLI
+tests/               # 280 tests (see docs/TESTING.md)
+scripts/             # fetch NSE / Databento sample files, Databento cost quotation
+docs/                # design, data and methodology documentation
+reports/             # generated research reports and figures
 ```
-
-## Related
-
-[quant-trading-analytics-platform](https://github.com/koushiksoppa/quant-trading-analytics-platform):
-equity factor research, statistical arbitrage, portfolio construction and ML stock selection on
-the NIFTY 50 universe.
 
 ---
 
 ## Author
 
-**Koushik Soppa**
-Aspiring Quantitative Researcher | Data Analyst | Trading Systems
-GitHub: https://github.com/koushiksoppa
+**Koushik Soppa** - [github.com/koushiksoppa](https://github.com/koushiksoppa)
+
+Related: [quant-trading-analytics-platform](https://github.com/koushiksoppa/quant-trading-analytics-platform)
+(equity factor research, statistical arbitrage and portfolio construction on the NIFTY 50 universe).
 
 ## License
 

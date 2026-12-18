@@ -46,11 +46,12 @@ venue changes.
 |---|---|
 | `fdsb.contracts`, `fdsb.data`, `fdsb.engine`, `fdsb.strategies`, `fdsb.rolls` | original daily futures research (trend, spreads, rolls) on 19 CME/ICE-style contracts |
 | `fdsb.options` | Black-76 pricing, Greeks, volatility-premium study |
+| `fdsb.events` | market-independent historical event layer: data classes (actual / synthetic / fixture / reconstructed), granularity labels, exchange-independent contract identity (incl. CE/PE options), provenance, immutable raw store, provider-adapter interface, exchange calendars - see [EVENT_DATA.md](EVENT_DATA.md) |
 | `fdsb.tick` | tick schema, validation, Databento loader, CME sessions/instruments, L3 book, event-driven tick engine |
 | `fdsb.simulation` | trade-sequence Monte Carlo, block bootstrap, execution stress |
 | `fdsb.trading` | market-agnostic core: `FuturesContract`, candles, cost models, orders, risk, bar strategies, candle backtester, evaluation, paper trading, tick replay |
 | `fdsb.india` | NSE instrument master (Kite dump), NSE sessions, Kite candles, per-contract series, Yahoo proxies |
-| `fdsb.brokers.kite` | Kite Connect credentials, REST client, WebSocket ticker, guarded live broker |
+| `fdsb.brokers.kite` | Kite Connect credentials, REST client, WebSocket ticker, guarded live broker (optional: `pip install -e ".[kite]"`; nothing else depends on it) |
 | `fdsb.reporting`, `fdsb.pipelines*` | charts, markdown reports, CLI pipelines |
 
 ## Design rules

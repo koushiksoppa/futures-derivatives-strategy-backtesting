@@ -1,0 +1,66 @@
+{
+  "captured_from": "905c0ce (pre-refactor TickBacktester)",
+  "events": 37371,
+  "scenarios": {
+    "maker_default": {
+      "equity_sha256": "57df30bc565b79e25bfc754c88dbe84448bb8642856e87cd42c6e2cf5cf2855d",
+      "fills_sha256": "62265ef9bf5a60c09c3c78a4a674499171e17f43d6d3109e048622a54ac43b98",
+      "n_fills": 70,
+      "n_orders": 116,
+      "net_pnl": 1210.0,
+      "orders_sha256": "c5bcdb6ff42191dd018f98b06d448ca6b1283f4590a2fe4a30cd7115cf85f57e",
+      "round_trips_sha256": "059b2ee7a02fc5152e8dbabdf496a2223a7d90b44f63061c100e436e36c8a2f4",
+      "stats_sha256": "82007fa1e1a31e58d114eb50800a87c57a380603f9bdabff9b3479bace6d1a65"
+    },
+    "maker_halt_and_clear": {
+      "equity_sha256": "66d05a5cfa60f02e524668bef088623c6c326ee95360e51db657101d8ec6bd8f",
+      "fills_sha256": "f97b4bdb40697d6fe45d27c10d14dbbdbd7406f87347713da624a47fe7550e9e",
+      "n_fills": 66,
+      "n_orders": 109,
+      "net_pnl": 1193.0,
+      "orders_sha256": "520bdd8cf9f546c912d4152ae813b21146feb7f91c1007e22d13aaede3950124",
+      "round_trips_sha256": "9b7f943656714c00b84b634aa0c1c718b849612e3fcee72bd31b59633592d052",
+      "stats_sha256": "52fa25487a8d0d211aa0384b45cc96e7bf1eceebd85e20fcea2bbc1642e39666"
+    },
+    "maker_probabilistic": {
+      "equity_sha256": "de5a89825f527752e2748e27178ae2f9342285517c83cb18e7e37510bab3f6a3",
+      "fills_sha256": "1f2d00f9c09f21ea736db34bf93a8bb4453341b3882f1a19048f7b869aea1a0c",
+      "n_fills": 80,
+      "n_orders": 122,
+      "net_pnl": 1275.0,
+      "orders_sha256": "13fbda55d356851358dd86cfdc386f91e12a8e58aee63c558c7e4f5080fe16f2",
+      "round_trips_sha256": "462bea6ca460c934922533e02a7b1cff036a940f203fd45caaec028287bd75c8",
+      "stats_sha256": "bd95c017c89ae7d0540935cdcbd100dc3f02e7e75e9eac9ebf6ffee4a607a2e5"
+    },
+    "taker_default": {
+      "equity_sha256": "1dbae6690887e0b18762fa6c29c78b7b12b6d8cc9cc005411f3cf573716c04cf",
+      "fills_sha256": "bb6c4c988f41197cb71433cd0f1df64c7d75df87af7861a9face14a35aa2cd73",
+      "n_fills": 112,
+      "n_orders": 112,
+      "net_pnl": 1763.5,
+      "orders_sha256": "232e680ea986d4390a49b2340b798ba69a93ccf578d91eb1a3d4d632676fd9e9",
+      "round_trips_sha256": "b233cfde06b344002a45a47925b194e66fbf850a14137ca76f3dfeeee322dade",
+      "stats_sha256": "27c17ad9de276b5aa31d3df3808e5a87cfe35618444cf993307b9e4bfb388478"
+    },
+    "taker_latency_slippage_thin": {
+      "equity_sha256": "dc813aefa0eb45bb34bbc1465b00608a2ef166407dde61fbbe34aee0992a474b",
+      "fills_sha256": "1b0067dea19bf44969a8a38933b33e39a6a0917fe11140771c9ddb3addc19680",
+      "n_fills": 320,
+      "n_orders": 319,
+      "net_pnl": -2186.75,
+      "orders_sha256": "c78b631174c25dfb4751819f3f1733dff7cfad3ca3d3b8c80f03a706304a6f22",
+      "round_trips_sha256": "25d8df05608d6205ed10ae7ed225c429877fbee0fe63717381efe8b4e98e67e6",
+      "stats_sha256": "639468a62f180a4a3dbf0ac28e0ace1888ba62adcef6389deff499224f21d6a5"
+    },
+    "taker_stale_gated": {
+      "equity_sha256": "0cddb7070661f522b566d6a316136dffbeff198fd4c43b02b59ed3734bccb2f7",
+      "fills_sha256": "118d7b79259905bbb1c27f7aeb8ebc7571787e0084a98971771b52c7062e6184",
+      "n_fills": 84,
+      "n_orders": 84,
+      "net_pnl": 1182.0,
+      "orders_sha256": "809710302f7d913909d594ade23de3776c7cc6738d36014500fde2faf570037b",
+      "round_trips_sha256": "7815e8d29e9a701c04f41e5a2251c5fa93c328109ae65a43fdc3b0c601f14550",
+      "stats_sha256": "5c9595cf22db91c691a3698485530a1ee7f425607527cb8fb9f2aaa71f00c466"
+    }
+  }
+}

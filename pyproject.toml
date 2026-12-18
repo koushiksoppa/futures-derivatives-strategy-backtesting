@@ -9,7 +9,7 @@ description = "Futures research and paper-trading platform - CME (Databento) and
 authors = [{ name = "Koushik Soppa" }]
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",
     "pandas>=2.2",
@@ -17,14 +17,13 @@ dependencies = [
     "matplotlib>=3.8",
     "yfinance>=0.2.40",
     "pyarrow>=14",
-    "requests>=2.31",       # Kite Connect REST
-    "websockets>=12",       # Kite Connect WebSocket ticker
 ]
 
 [project.optional-dependencies]
 data = ["duckdb>=1.0"]          # SQL over Parquet tick stores (fdsb.tick.io.query)
 databento = ["databento>=0.93"] # read licensed DBN files (fdsb.tick.databento); tested with 0.93.0
-dev = ["pytest>=8", "duckdb>=1.0", "databento>=0.93"]
+kite = ["requests>=2.31", "websockets>=12"]   # optional live adapter (fdsb.brokers.kite): REST + WebSocket
+dev = ["pytest>=8", "duckdb>=1.0", "databento>=0.93", "requests>=2.31", "websockets>=12"]
 
 [project.scripts]
 fdsb = "fdsb.__main__:main"
