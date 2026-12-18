@@ -12,7 +12,7 @@ leg-by-leg execution) on top. CME futures and options studies run on the same en
 their outputs are protected by bit-for-bit regression tests.
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
-![Tests](https://img.shields.io/badge/tests-356%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-425%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 **Docs:** [Options strategies](docs/OPTIONS_STRATEGIES.md) · [Execution engine](docs/EXECUTION_ENGINE.md) · [Event data](docs/EVENT_DATA.md) · [NSE historical data](docs/NSE_HISTORICAL_DATA.md) ·
@@ -502,7 +502,7 @@ python -m fdsb risk       # risk engine report (~15 s, separate from `all`)
 pytest -q
 ```
 
-**Latest verified results (18 Dec 2026, Python 3.11.9):** **356 passed**; the six golden
+**Latest verified results (18 Dec 2026, Python 3.11.9):** **425 passed**; the six golden
 tick-engine scenarios are bit-identical after the matcher extraction, and all nine report
 pipelines regenerate byte-identical reports.
 
@@ -618,7 +618,7 @@ src/fdsb/
 ├── risk/            # accounting reconciliation, portfolio snapshots, VaR / ES, backtests, stress, tails
 ├── engine/, strategies/, rolls.py, microstructure/, analytics/, reporting/
 └── pipelines*.py, __main__.py   # report pipelines and CLI
-tests/               # 356 tests (see docs/TESTING.md)
+tests/               # 425 tests (see docs/TESTING.md)
 scripts/             # fetch NSE / Databento samples, execution, options and risk benchmarks, Databento cost quotation
 docs/                # design, data and methodology documentation
 reports/             # generated research reports and figures
