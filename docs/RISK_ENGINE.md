@@ -48,6 +48,24 @@ None of these modules imports `fdsb.india` or `fdsb.brokers` (tested in
   where its drift comes from (`drift_source`); a Q spec sets futures drift to 0 and spot drift to
   r - q.
 
+## Input validation
+
+Non-finite numbers never enter a path, a likelihood, a VaR or a stress P&L silently:
+
+| API | Rejected with `ValueError` |
+|---|---|
+| `PathSpec` | NaN / +-inf in `s0`, `vol`, `drift`, `horizon_years`; non-integer or non-positive `steps` / `n_paths`; a correlation matrix that is non-numeric, non-finite, wrong-sized, non-symmetric, without a unit diagonal, with entries outside [-1, 1] or not positive semi-definite |
+| `simulate_bootstrap` | +-inf returns (NaN rows are still dropped and counted in the provenance); non-finite or non-positive `s0`; non-integer `horizon_steps` / `n_paths` |
+| `fit_garch` | any NaN / +-inf return (rejected, not dropped: dropping would splice the variance recursion); starting values that are non-finite, negative or non-stationary (alpha + beta >= 1); non-boolean `demean`; non-integer `min_obs` |
+| `garch_variance`, `garch_loglik` | non-finite returns or parameters. Finite parameters that give a non-positive variance still return -inf from `garch_loglik`, so optimisers can probe outside the constraints |
+| `garch_forecast`, `simulate_garch` | non-integer horizon / `n` / `burn`; non-finite or out-of-range omega, alpha, beta, mu |
+| `parametric_var`, `scale_horizon`, `delta_normal_var` | non-finite `mu`, `sigma`, `df`, `level`, `periods`; `periods` <= 0; a covariance matrix that is non-finite or does not match `names` |
+| `Scenario` | non-finite or non-numeric price shocks, vol shocks or `days_forward`; negative `days_forward` |
+
+P&L-sample estimators (`historical_var`, `parametric_var_from_pnl`, `tail_report`) keep their
+documented behaviour of ignoring non-finite observations, and require at least two finite
+values. Regression tests: `tests/test_input_validation.py`.
+
 ## Accounting reconciliation
 
 `reconcile(result, specs, initial_capital)` rebuilds an average-cost ledger from the engine's
