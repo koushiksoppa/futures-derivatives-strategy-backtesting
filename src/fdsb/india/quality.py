@@ -21,6 +21,7 @@ class NSEQualityReport:
     receive_time_regressions: int = 0
     event_receive_skew_over_limit: int = 0
     invalid_last_prices: int = 0
+    off_tick_grid_prices: int = 0
     crossed_quotes: int = 0
     locked_quotes: int = 0
     non_monotone_depth: int = 0
@@ -34,7 +35,7 @@ class NSEQualityReport:
         return not any((
             self.unmapped_instruments, self.duplicate_events,
             self.receive_time_regressions, self.event_receive_skew_over_limit,
-            self.invalid_last_prices, self.synthetic_rows,
+            self.invalid_last_prices, self.off_tick_grid_prices, self.synthetic_rows,
             self.crossed_quotes, self.non_monotone_depth,
             self.negative_sizes, self.volume_regressions,
         ))
@@ -93,6 +94,13 @@ def validate_nse_quotes(
     if "last_price" in out:
         px = pd.to_numeric(out["last_price"], errors="coerce")
         report.invalid_last_prices = int((px.isna() | (px <= 0)).sum())
+        if tick_sizes:
+            for symbol, tick_size in tick_sizes.items():
+                if tick_size <= 0:
+                    raise ValueError(f"tick size for {symbol} must be positive")
+                values = px[out["instrument"].eq(symbol)].dropna().to_numpy()
+                units = values / float(tick_size)
+                report.off_tick_grid_prices += int((np.abs(units - np.round(units)) > 1e-7).sum())
 
     if {"bid_px_00", "ask_px_00"} <= set(out.columns):
         bid = pd.to_numeric(out["bid_px_00"], errors="coerce")
