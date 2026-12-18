@@ -5,7 +5,7 @@ calendar of the event's exchange for trade dates and session phases instead
 of assuming one market. ``CMEGlobexCalendar`` delegates to
 ``fdsb.tick.sessions`` unchanged, so CME trade dates (17:00 CT roll) and
 session phases are exactly what they were. Other exchanges register their
-own calendar (NSE is added with the India market module).
+own calendar; the NSE calendar (``fdsb.india.calendar``) is loaded on first use.
 """
 
 from __future__ import annotations
@@ -44,6 +44,10 @@ class CMEGlobexCalendar:
 
 _CALENDARS: dict[str, ExchangeCalendar] = {"CME": CMEGlobexCalendar()}
 
+# Market modules that provide a default calendar, imported only when first asked for, so this
+# market-independent module never imports exchange-specific code eagerly.
+_DEFAULT_PROVIDERS = {"NSE": ("fdsb.india.calendar", "NSECalendar")}
+
 
 def register_calendar(calendar: ExchangeCalendar, replace=False) -> None:
     if not isinstance(calendar, ExchangeCalendar):
@@ -55,12 +59,18 @@ def register_calendar(calendar: ExchangeCalendar, replace=False) -> None:
 
 
 def get_calendar(exchange: str) -> ExchangeCalendar:
+    """Registered calendar, else the market module's default (e.g. NSE without a holiday list)."""
+    key = exchange.upper()
+    if key not in _CALENDARS and key in _DEFAULT_PROVIDERS:
+        import importlib
+        module, cls = _DEFAULT_PROVIDERS[key]
+        _CALENDARS[key] = getattr(importlib.import_module(module), cls)()
     try:
-        return _CALENDARS[exchange.upper()]
+        return _CALENDARS[key]
     except KeyError:
         raise KeyError(f"no calendar registered for exchange {exchange!r} "
-                       f"(available: {sorted(_CALENDARS)})") from None
+                       f"(available: {registered_exchanges()})") from None
 
 
 def registered_exchanges() -> list[str]:
-    return sorted(_CALENDARS)
+    return sorted(set(_CALENDARS) | set(_DEFAULT_PROVIDERS))

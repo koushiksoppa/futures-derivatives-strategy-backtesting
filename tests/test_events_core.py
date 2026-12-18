@@ -305,8 +305,9 @@ def test_cme_calendar_is_the_existing_session_logic():
 
 
 def test_calendar_registry():
-    with pytest.raises(KeyError, match="NSE"):
-        get_calendar("NSE")                                              # added with the India module
+    with pytest.raises(KeyError, match="LSE"):
+        get_calendar("LSE")
+    assert get_calendar("NSE").exchange == "NSE"                         # default from the India module
     with pytest.raises(ValueError):
         register_calendar(CMEGlobexCalendar())
     with pytest.raises(TypeError):
