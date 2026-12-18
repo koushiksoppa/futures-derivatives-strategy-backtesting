@@ -6,7 +6,7 @@ Kite Connect. Market-specific adapters feed a shared engine: one strategy interf
 manager, one order model and one evaluation protocol. Live trading is disabled.
 
 > **Status (honest summary).** The research engines, strategies, risk management, Monte Carlo,
-> paper trading and both market adapters are implemented and covered by 258 tests. Results so
+> paper trading and both market adapters are implemented and covered by 280 tests. Results so
 > far use real **public** data (Yahoo Finance daily and 5-minute, including a NIFTY *index*
 > proxy) and clearly labelled **synthetic** tick data. No licensed Databento tick data and no
 > Kite credentials were available, so the CME tick loader is verified on Databento's public
@@ -102,7 +102,7 @@ pip install -r requirements-lock.txt
 pip install -e . --no-deps
 pip install -r requirements-databento.txt   # optional (after -e): Databento reader
 python scripts\fetch_databento_samples.py  # optional: public Apache-2.0 samples for 4 tests
-pytest -q                                   # 258 tests
+pytest -q                                   # 280 tests
 python -m fdsb india                        # NIFTY vs ES candle strategies  -> reports\india_nifty_strategies.md
 python -m fdsb paper                        # paper-trading demo (synthetic) -> reports\paper_trading_demo.md
 python -m fdsb all                          # every report (~13 minutes)
@@ -133,7 +133,7 @@ python -m fdsb all            # everything above, in order -> reports/*.md (~15 
 python -m fdsb download       # refresh the daily data snapshot
 python -m fdsb india          # NIFTY 50 vs ES candle strategies (~15 s)
 python -m fdsb paper          # paper-trading demo on synthetic Kite-format ticks (~20 s)
-pytest                        # 258 tests (some need the public Databento / NSE samples - see below)
+pytest                        # 280 tests (some need the public Databento / NSE samples - see below)
 ```
 
 ---
@@ -292,7 +292,9 @@ Details: [docs/DATA_PROVENANCE.md](docs/DATA_PROVENANCE.md).
 NSE historical F&O order and trade files (NSE Data & Analytics) are parsed by
 `fdsb.india.nse_hist`, built from NSE's specification v1.19 and checked on NSE's official
 sample (600,000 genuine records). The sample is not committed; fetch it for the tests with
-`python scripts/fetch_nse_samples.py`. No licensed NSE dataset has been ingested yet. Details:
+`python scripts/fetch_nse_samples.py`. `fdsb.india.nse_book` rebuilds per-contract order
+books from those files (0 crossed books and a 100% passive-price check on the sample). No
+licensed NSE dataset has been ingested yet. Details:
 [docs/NSE_HISTORICAL_DATA.md](docs/NSE_HISTORICAL_DATA.md).
 
 ### 9. NIFTY 50 vs CME ES: candle strategies (real public data, net of costs)
@@ -376,11 +378,13 @@ src/fdsb/
 │   └── strategies.py         #   order-book imbalance strategy (taker / maker)
 ├── events/                   # market-independent event layer (labels, contract identity, provenance,
 │                             #   raw store, provider adapters, exchange calendars, exchange-aware
-│                             #   Parquet/DuckDB store, data-quality report and gate) - docs/EVENT_DATA.md
+│                             #   Parquet/DuckDB store, data-quality report and gate, chronological
+│                             #   multi-source replay) - docs/EVENT_DATA.md
 ├── simulation/               # monte_carlo.py, bootstrap.py, execution_stress.py
 ├── trading/                  # market-agnostic core: contracts, candles, costs, orders, risk,
 │                             #   bar strategies, candle backtester, evaluation, paper trading, replay
-├── india/                    # NSE: instrument master, F&O contract master (CE/PE, dated specs, tokens,
+├── india/                    # NSE: historical order/trade adapter, order-book reconstruction,
+│                             #   instrument master, F&O contract master (CE/PE, dated specs, tokens,
 │                             #   chains), exchange calendar, sessions, Kite candles, contract series, proxies
 ├── brokers/kite/             # Kite Connect: credentials, REST, WebSocket ticker, guarded live broker
 ├── analytics/metrics.py      # CAGR, Sharpe, Sortino, Calmar, drawdown, VaR/CVaR, win rate, profit factor
@@ -389,10 +393,11 @@ src/fdsb/
 ├── pipelines_tick.py         # tick engine + Monte Carlo studies
 ├── pipelines_india.py        # NIFTY / ES candle strategies, paper-trading demo
 └── __main__.py               # CLI
-tests/                        # 258 tests: engines, causality, Black-76, rolls, tick engine, simulation,
+tests/                        # 280 tests: engines, causality, Black-76, rolls, tick engine, simulation,
                               #   Databento, trading core, NSE adapter, Kite (mocked), paper trading,
                               #   event layer, NSE calendar / contracts, event store, data quality,
-                              #   NSE historical data adapter, Databento / vendor CSV / Kite adapters
+                              #   NSE historical data adapter, Databento / vendor CSV / Kite adapters,
+                              #   replay, NSE order-book reconstruction
 scripts/                      # fetch public Databento samples and NSE's official F&O sample, free cost quotation
 docs/TICK_ENGINE.md           # design notes: framework choice, schema, fill model, limitations
 docs/DATA_PROVENANCE.md       # data sources, licensing, real/synthetic separation, ingestion

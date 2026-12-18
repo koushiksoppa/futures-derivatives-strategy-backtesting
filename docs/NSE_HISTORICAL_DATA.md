@@ -98,6 +98,44 @@ record by rule and record number.
 * Trades give buy and sell order numbers but no aggressor flag
   (`aggressor = 0`).
 
+## Order-book reconstruction
+
+`fdsb.india.nse_book.reconstruct_book(orders, trades, modify_quantity)` replays order
+messages and trades together (orders first at equal jiffies), keeps one L3 book per
+contract and emits a price-level snapshot (5 levels with order counts) per contract after
+every timestamp at which its book changed, plus each trade with an inferred aggressor.
+Output is labelled `l1_tick`, class `reconstructed` (or `fixture` from fixture inputs),
+with the parents' raw-file SHA-256s as provenance.
+
+Semantics measured on the genuine sample (common window: 300,000 order messages, 1,499
+trades - the order sample ends earlier than the trade sample):
+
+| Question | Finding | Rule |
+|---|---|---|
+| Do fills appear in the order file? | No: fully filled orders get no further message | fills are applied from the trades file |
+| Are order numbers unique? | Per contract only: 5,414 combination orders reuse one number across legs | key = (contract, order number) |
+| Combination (spread / 2-leg / 3-leg) orders | 23,961 messages; 99 trades involve them | kept out of the outright book; their fills reduce only the outright side |
+| IOC orders | entry, then a cancel of the unfilled rest | rest until the cancel |
+| Market orders | limit price 0 | never rest |
+| Stop-loss orders | 244 entries; 1 later message without the stop flag | rest only after activation (low evidence) |
+| Aggressor | one side has an order message at the trade jiffy in 98.9% of trades, neither never | that side; otherwise 0 with the reason |
+| Price check | the passive order sits at the trade price in **100%** of checkable trades | (validation) |
+| Crossed books after a timestamp | **0** of 231,799 snapshots | flagged and counted if they occur |
+
+**Modify quantity is ambiguous** and must be chosen (`modify_quantity="total"` or
+`"remaining"`). The specification does not define it. On the sample, `"remaining"` gives
+no quantity anomalies, while `"total"` gives 5 (3 modifies that would leave nothing open,
+2 fills beyond the entered size). Everything else is identical. The sample is small for this
+question (few modifies after partial fills), so this should be re-checked on licensed data
+before relying on either reading.
+
+Counted, never repaired (both readings): 53 duplicate entries, 30 cancels of unknown orders
+and 99 fills on combination orders. Priority rules (a price change or size increase loses
+queue priority) follow the usual exchange convention and are **not verified** for NSE.
+
+Throughput: ~20,000 order messages/s after profiling (51 s -> 15 s for the sample; the
+snapshot builder and Arrow string access dominated).
+
 ## Throughput (this machine, measured once)
 
 ~42,000 order records/s and ~50,000 trade records/s end to end (raw

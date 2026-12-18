@@ -196,7 +196,7 @@ were gamma and vega shocks.
   regenerate byte-identically in a clean environment; changes to a report only happen when the
   underlying code changes (for example the formatting fix in `tick_engine.md` or the review
   fixes to the VWAP study).
-* **Pytest:** 258 tests. They use hand-built fixtures with known answers, mocked HTTP and
+* **Pytest:** 280 tests. They use hand-built fixtures with known answers, mocked HTTP and
   WebSocket objects, byte-packed binary fixtures, and causality tests that recompute signals
   on truncated data. Tests that need optional data skip with an explicit reason.
 * **Data structures in the engines:**
@@ -325,7 +325,7 @@ noisy rather than monotonic, which is itself informative about how fragile the s
 
 | Topic | Number |
 |---|---|
-| Tests | 258 passing (Python 3.11.9); some need the public Databento / NSE samples |
+| Tests | 280 passing (Python 3.11.9); some need the public Databento / NSE samples |
 | NIFTY index-proxy test Sharpe (MA / momentum / mean reversion / buy & hold) | 0.63 / 0.13 / 0.37 / 0.65 |
 | ES test Sharpe (same order) | 0.71 / 0.67 / 0.00 / 0.52 |
 | NIFTY index-proxy momentum test Sharpe, 95% stationary bootstrap | -0.96 to +1.20 |

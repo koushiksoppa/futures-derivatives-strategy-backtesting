@@ -5,11 +5,11 @@ messages) from any licensed provider and any exchange. It sits on top of the exi
 row schema (`fdsb.tick.schema`) and event-driven engine (`fdsb.tick.engine`); CME code and
 CME session handling are unchanged.
 
-**Status: T0 + T1 + T2.** Labels, contract identity, provenance, raw-file preservation, the
+**Status: T0 - T3.** Labels, contract identity, provenance, raw-file preservation, the
 calendar interface (CME and NSE), the NSE F&O contract master, the exchange-aware event store
 and the data-quality report exist and are tested on fixtures. Four provider adapters
-exist (T2, below). Multi-contract replay and book reconstruction (T3) and the matcher
-refactor (T4) are next. **No real historical tick dataset is present in this
+exist (T2), plus chronological multi-source replay and NSE order-book reconstruction
+(T3). The matcher refactor and multi-instrument engine (T4) are next. **No real historical tick dataset is present in this
 repository** (see "Data present").
 
 ## Labels
@@ -114,6 +114,27 @@ heartbeats) are skipped.
   OI). `ts_event` is Kite's exchange time (whole seconds), `ts_recv` the capture time.
   Tokens resolve through the dated contract master on the IST date of capture. The adapter
   cannot produce any granularity except `depth_snapshot`.
+
+## Chronological replay (`fdsb.events.replay`)
+
+`replay(sources)` merges any number of time-ordered sources (one per contract, NSE stream
+file, Databento file, ...) into one chronological stream of chunks:
+
+* **Bounded memory**: a watermark merge pulls chunks per source and emits only rows earlier
+  than the smallest last-seen timestamp of the sources still open; laziness is tested.
+* **Deterministic ties**: (timestamp, source priority, source id, position). NSE order
+  messages (priority 0) precede the trades they cause (priority 1) at the same jiffy.
+* **Integrity**: a source going backwards in time (within or across chunks), non-positive
+  timestamps and non-increasing per-contract sequence numbers raise `ReplayOrderError`
+  naming the source and row; `on_error="report"` counts them instead, and the report then
+  states that the stream is not guaranteed chronological.
+* Every row carries `source_id` and `replay_seq`. `contract_sources` splits a labelled frame
+  per contract; `store_sources` opens one source per (file, contract) of the event store,
+  so a whole option chain or several underlyings replay together.
+* Throughput: ~445k rows/s merging 20 sources of the 596k-row synthetic file.
+
+NSE book reconstruction built on this replay is documented in
+[NSE_HISTORICAL_DATA.md](NSE_HISTORICAL_DATA.md#order-book-reconstruction).
 
 ## Calendars
 
