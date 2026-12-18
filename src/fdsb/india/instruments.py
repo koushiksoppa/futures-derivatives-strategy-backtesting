@@ -75,6 +75,42 @@ class InstrumentMaster:
         f = f[f["expiry"].notna() & (f["expiry"] >= on_d)]
         return f.sort_values("expiry").reset_index(drop=True)
 
+
+    def options(self, underlying: str, on, exchange="NFO", option_type=None) -> pd.DataFrame:
+        """Return dated CE/PE contracts; token is metadata, not permanent identity."""
+        df = self.as_of(on)
+        mask = ((df["name"] == underlying) & df["instrument_type"].isin(["CE", "PE"])
+                & (df["exchange"] == exchange) & df["expiry"].notna()
+                & (df["expiry"] >= pd.Timestamp(on).date()))
+        if option_type is not None:
+            option_type = option_type.upper()
+            if option_type not in ("CE", "PE"):
+                raise ValueError("option_type must be CE or PE")
+            mask &= df["instrument_type"].eq(option_type)
+        return df.loc[mask].sort_values(
+            ["expiry", "strike", "instrument_type", "tradingsymbol"]
+        ).reset_index(drop=True)
+
+    def option_contract(self, underlying: str, expiry, strike: float, option_type: str, on,
+                        exchange="NFO") -> dict:
+        """Resolve an option by its stable contract tuple within a dated snapshot."""
+        option_type = option_type.upper()
+        if option_type not in ("CE", "PE"):
+            raise ValueError("option_type must be CE or PE")
+        expiry = pd.Timestamp(expiry).date()
+        chain = self.options(underlying, on, exchange, option_type)
+        row = chain[(chain["expiry"] == expiry) & (chain["strike"].astype(float) == float(strike))]
+        if len(row) != 1:
+            raise KeyError(f"expected one {underlying} {expiry} {strike:g} {option_type}; found {len(row)}")
+        r = row.iloc[0]
+        return {
+            "underlying": str(r["name"]), "expiry": r["expiry"], "strike": float(r["strike"]),
+            "option_type": str(r["instrument_type"]), "tradingsymbol": str(r["tradingsymbol"]),
+            "instrument_token": int(r["instrument_token"]), "lot_size": int(r["lot_size"]),
+            "tick_size": float(r["tick_size"]), "exchange": str(r["exchange"]),
+            "snapshot_date": max(d for d in self.snapshots if d <= pd.Timestamp(on).date()),
+        }
+
     def contract(self, tradingsymbol: str, on) -> FuturesContract:
         df = self.as_of(on)
         row = df[df["tradingsymbol"] == tradingsymbol]
