@@ -13,7 +13,7 @@ from typing import Iterable
 import numpy as np
 import pandas as pd
 
-from fdsb.tick.schema import QUOTE, level_columns
+from fdsb.tick.schema import QUOTE
 
 
 def normalize_kite_snapshot(
