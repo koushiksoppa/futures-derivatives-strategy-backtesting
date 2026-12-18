@@ -7,14 +7,15 @@ validated, labelled, chronologically replayable events: contract identity across
 exchange-aware storage, data-quality gates, provenance on every row, multi-source replay and
 order-book reconstruction from NSE's historical order and trade files - and a multi-instrument
 execution engine that backtests strategies across futures and options contracts, each against
-its own book. CME futures and options studies run on the same engine core, and their outputs are
-protected by bit-for-bit regression tests.
+its own book, with a multi-leg options strategy layer (payoffs, Greeks, risk, settlement and
+leg-by-leg execution) on top. CME futures and options studies run on the same engine core, and
+their outputs are protected by bit-for-bit regression tests.
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
-![Tests](https://img.shields.io/badge/tests-298%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-356%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-**Docs:** [Execution engine](docs/EXECUTION_ENGINE.md) · [Event data](docs/EVENT_DATA.md) · [NSE historical data](docs/NSE_HISTORICAL_DATA.md) ·
+**Docs:** [Options strategies](docs/OPTIONS_STRATEGIES.md) · [Execution engine](docs/EXECUTION_ENGINE.md) · [Event data](docs/EVENT_DATA.md) · [NSE historical data](docs/NSE_HISTORICAL_DATA.md) ·
 [NSE integration](docs/NSE_INTEGRATION.md) · [CME integration](docs/CME_INTEGRATION.md) ·
 [Tick engine](docs/TICK_ENGINE.md) · [Data provenance](docs/DATA_PROVENANCE.md) ·
 [Architecture](docs/ARCHITECTURE.md) · [Testing](docs/TESTING.md) ·
@@ -32,6 +33,7 @@ protected by bit-for-bit regression tests.
 - [Chronological multi-source replay](#chronological-multi-source-replay)
 - [NSE order-book reconstruction](#nse-order-book-reconstruction)
 - [Multi-instrument execution engine](#multi-instrument-execution-engine)
+- [Multi-leg options strategies](#multi-leg-options-strategies)
 - [CME compatibility and regression protection](#cme-compatibility-and-regression-protection)
 - [Supported data formats](#supported-data-formats)
 - [Installation](#installation)
@@ -56,6 +58,7 @@ protected by bit-for-bit regression tests.
 | **Replay** | Bounded-memory chronological merge of any number of sources with deterministic tie-breaking and integrity checks |
 | **Order-book reconstruction** | Per-contract L3 books from NSE order + trade files, 5-level snapshots with order counts, inferred trade aggressor |
 | **Multi-instrument execution** | One book matcher per contract (futures and CE / PE options), strict order routing, contract-specific tick and lot sizes, costs and position limits, one portfolio |
+| **Options strategies** | 14 multi-leg builders (spreads, straddles, strangles, iron condor, butterfly), exact max profit / loss and breakevens, P&L diagrams, combined Greeks, scenario P&L, labelled margin approximation, contract-specific settlement |
 | **Execution mechanics** | Market, limit and IOC orders, cancels, partial fills, depth limits, latency stages, slippage, stale-book and halt rejection; every assumption explicit and reported |
 | **Research** | CME / NSE futures and options studies, Black-76 Greeks, Monte Carlo, block bootstrap, chronological train / validation / test evaluation |
 | **Regression safety** | Golden bit-for-bit tests of the tick engine and byte-identical regeneration of all nine report pipelines |
@@ -281,6 +284,47 @@ Throughput and memory for 1-50 contracts: [docs/EXECUTION_ENGINE.md](docs/EXECUT
 
 ---
 
+## Multi-leg options strategies
+
+`fdsb.options` builds, analyses and executes option strategies leg by leg. Its analytics are
+**theoretical** and labelled as such; **execution P&L comes only from fills**.
+
+* **14 builders:** long / short call and put, bull / bear call and put spreads, long / short
+  straddle and strangle, iron condor and call / put butterfly. Every builder takes the
+  underlying, expiry, strikes, lots, lot size and multiplier, and validates strike order.
+  `custom()` builds calendars and anything else.
+* **Payoff:** expiry payoff per leg and in total, net premium, **exact** max profit / max loss
+  (`inf` when unbounded) and breakevens, Black-76 P&L before expiry (expiry by expiry), and P&L
+  diagrams.
+* **Greeks and risk:** combined delta, gamma, theta, vega and rho from signed leg sizes and
+  multipliers, scenario P&L grids, exposure, and a margin estimate labelled as an approximation
+  (exchange SPAN rules are not implemented).
+* **Execution:** `MultiLegExecutor` sends every leg as its own order through the multi-instrument
+  engine - legs fill at their own times and prices against their own books. Policies:
+  `simultaneous`, `sequential` (legging) and `all_or_unwind` (incomplete entries reversed). A
+  strategy is `COMPLETE` only when every leg is fully filled; otherwise `PARTIAL`, `FAILED` or
+  `UNWOUND`, with each leg's fills, slippage, fees and rejection reasons. Expired, unconfigured or
+  lot-size-mismatched contracts are refused before anything is sent.
+* **Settlement:** expiry dates come from the contracts; settlement needs explicit per-contract
+  terms and a final settlement price. Cash-settled European options are settled; physically
+  settled contracts (e.g. NSE stock options) and early exercise are reported as unsettled, not
+  simulated.
+
+```python
+from fdsb.options import strategy as st
+from fdsb.options.payoff import summarize
+from fdsb.options.risk import strategy_greeks
+
+condor = st.iron_condor("NIFTY", "2026-12-29", 25800, 25900, 26100, 26200, lots=2, lot_size=65,
+                        premiums={"long put": 20, "short put": 45, "short call": 45, "long call": 20})
+summarize(condor)        # credit 6500, max profit 6500, max loss -6500, breakevens (25850, 26150)
+strategy_greeks(condor, F=26000, T=10 / 365, sigma=0.15).loc["TOTAL"]   # theta_day +116.97, vega_point -155.96
+```
+
+Details, validation and benchmarks: [docs/OPTIONS_STRATEGIES.md](docs/OPTIONS_STRATEGIES.md).
+
+---
+
 ## CME compatibility and regression protection
 
 The multi-market layer was added without changing CME behaviour:
@@ -427,14 +471,14 @@ python -m fdsb all        # all nine report pipelines -> reports/*.md (~20 minut
 pytest -q
 ```
 
-**Latest verified results (18 Dec 2026, Python 3.11.9):** **298 passed**; the six golden
+**Latest verified results (18 Dec 2026, Python 3.11.9):** **356 passed**; the six golden
 tick-engine scenarios are bit-identical after the matcher extraction, and all nine report
 pipelines regenerate byte-identical reports.
 
 | Evidence | Tests |
 |---|---|
 | Genuine records | NSE official sample (ingestion, field values, round trip, book reconstruction under both modify readings), Databento public samples (wrapper equals the legacy loader), the NSE specification's jiffy example |
-| Synthetic / hand-built | every NSE layout and 18 malformed-record rules, CSV and Kite adapters, calendars, contracts, store, quality report, replay, book rules, multi-instrument execution (isolation, lot sizes, order types, latency, slippage, liquidity, stale / halted books, IOC, stops, input refusals, determinism) |
+| Synthetic / hand-built | all 14 option strategies (max P/L and breakevens by hand, Greeks against finite differences, settlement, multi-leg execution policies, partial and rejected legs), every NSE layout and 18 malformed-record rules, CSV and Kite adapters, calendars, contracts, store, quality report, replay, book rules, multi-instrument execution (isolation, lot sizes, order types, latency, slippage, liquidity, stale / halted books, IOC, stops, input refusals, determinism) |
 | Regression | golden tick-engine hashes, multi-instrument engine = `TickBacktester` on one contract, dependency isolation, causality and no-look-ahead tests |
 
 Tests that need the downloaded samples are skipped when the samples are absent. Full list:
@@ -466,6 +510,9 @@ Completed studies built on the platform (full reports in [`reports/`](reports/))
 
 * **No real-market tick validation.** No licensed NSE, Databento or vendor dataset has been
   ingested; the NSE and Databento paths are verified on official / public **sample** files.
+* **Options.** Black-76 with a flat volatility per expiry (no surface); margin is an approximation;
+  physical settlement and early exercise are not implemented; legs are separate orders (no native
+  exchange spread orders), so legging risk is real and reported.
 * **Execution model.** No exchange queue-position model (resting orders fill when crossed or
   traded through), no market impact of own orders on later prices, stop orders experimental; one
   portfolio currency per run. Indian options transaction charges are not built in (pass a cost
@@ -523,12 +570,20 @@ src/fdsb/
 │   └── schema.py, validation.py, storage.py, sessions.py, features.py, ...
 ├── brokers/kite/    # optional Kite adapter: WebSocket parser, snapshot adapter, REST client
 ├── trading/         # candle backtester, costs, risk manager, evaluation, paper trading
-├── options/         # Black-76 pricing, Greeks, implied volatility, VRP study
+├── options/         # options pricing, strategies and execution
+│   ├── black76.py          Black-76 price, Greeks, implied volatility
+│   ├── strategy.py         legs, strategies, 14 builders
+│   ├── payoff.py           expiry payoff, breakevens, max P/L, Black-76 P&L, diagrams
+│   ├── risk.py             combined Greeks, scenarios, exposure, margin approximation
+│   ├── settlement.py       contract-specific expiry settlement
+│   ├── costs.py            configurable option charge schedule
+│   ├── execution.py        multi-leg executor and scheduled runner
+│   └── vol_premium.py      volatility risk premium study
 ├── simulation/      # Monte Carlo, block bootstrap, execution stress
 ├── engine/, strategies/, rolls.py, microstructure/, analytics/, reporting/
 └── pipelines*.py, __main__.py   # report pipelines and CLI
-tests/               # 298 tests (see docs/TESTING.md)
-scripts/             # fetch NSE / Databento sample files, execution benchmark, Databento cost quotation
+tests/               # 356 tests (see docs/TESTING.md)
+scripts/             # fetch NSE / Databento samples, execution and options benchmarks, Databento cost quotation
 docs/                # design, data and methodology documentation
 reports/             # generated research reports and figures
 ```
