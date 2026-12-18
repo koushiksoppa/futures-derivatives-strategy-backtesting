@@ -48,3 +48,6 @@ data/raw/kite/
 # Historical event data (fdsb.events): immutable raw provider files and normalized stores - never committed
 data/raw_events/
 data/events/
+
+# Official NSE sample files (fetched by scripts/fetch_nse_samples.py) - exchange data, never committed
+tests/fixtures/nse/
