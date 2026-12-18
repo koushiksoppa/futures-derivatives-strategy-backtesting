@@ -5,10 +5,10 @@ messages) from any licensed provider and any exchange. It sits on top of the exi
 row schema (`fdsb.tick.schema`) and event-driven engine (`fdsb.tick.engine`); CME code and
 CME session handling are unchanged.
 
-**Status: foundation (T0).** Interfaces, labels, contract identity, provenance, raw-file
-preservation and the calendar interface exist and are tested on fixtures. NSE calendars,
-storage partitioning by exchange, provider adapters, multi-contract replay and the matcher
-refactor are later milestones. **No real historical tick dataset is present in this
+**Status: T0 + T1.** Labels, contract identity, provenance, raw-file preservation, the
+calendar interface (CME and NSE), the NSE F&O contract master, the exchange-aware event store
+and the data-quality report exist and are tested on fixtures. Provider adapters (T2),
+multi-contract replay and book reconstruction (T3) and the matcher refactor (T4) are next. **No real historical tick dataset is present in this
 repository** (see "Data present").
 
 ## Labels
@@ -91,9 +91,52 @@ sink. Only delivered files (actual or fixture) are ingested.
 
 ## Calendars
 
-`ExchangeCalendar` (`trade_date`, `session_phase`) is the interface storage and quality
-checks will use. `CMEGlobexCalendar` delegates to `fdsb.tick.sessions` unchanged (17:00 CT
-trade-date roll). The NSE calendar is registered by the India module (T1).
+`ExchangeCalendar` (`trade_date`, `session_phase`) is the interface the store and quality
+report use. `CMEGlobexCalendar` delegates to `fdsb.tick.sessions` unchanged (17:00 CT
+trade-date roll). `NSECalendar` (`fdsb.india.calendar`, IST dates, holidays, special
+sessions, effective-dated hours) is loaded on first use of `get_calendar("NSE")`; the event
+core never imports India code eagerly (tested). Details in [NSE_INTEGRATION.md](NSE_INTEGRATION.md).
+
+## Event store (`EventStore`)
+
+```
+data/events/<data_class>/exchange=<EX>/dataset=<dataset>/trade_date=YYYY-MM-DD/
+    underlying=<UNDERLYING>/part-<provenance id>.parquet   (+ .provenance.json)
+```
+
+* Trade dates come from each row's exchange calendar, so CME and NSE rows can share one
+  call and still land on their own trade dates.
+* One tree per data class; reads re-check labels, so a file planted in the wrong tree is
+  rejected.
+* Partitioning stops at the underlying: a day's option chain is one file sorted by contract
+  then time (row groups of 250k), not thousands of tiny per-strike files.
+* Files carry every column and a provenance sidecar; part names derive from the provenance,
+  so re-ingesting the same raw file is detected (`mode` = error / skip / overwrite). Writes
+  are atomic.
+* `read` merges contracts chronologically (`clock`, `sequence`, `contract_key`); `query`
+  runs DuckDB SQL over a view `events`.
+* CME's existing `fdsb.tick.storage.TickDataStore` is unchanged.
+
+## Data-quality report and gate
+
+`quality_report(events, calendars=...)` measures per contract:
+
+| Check | What is counted |
+|---|---|
+| duplicates, out_of_order | exact duplicate rows; rows earlier than their predecessor in file order |
+| bad_timestamps, negative_latency | missing / non-positive timestamps; `ts_recv < ts_event` |
+| sequence_regressions / jumps | on a chosen sequence column, per contract or per stream; a jump = missing messages |
+| invalid_book_rows | crossed, missing top of book, non-positive prices, negative sizes, non-monotone levels, invalid trades (locked and one-sided quotes reported separately) |
+| stale_rows | `flag_stale_quotes` per contract (e.g. a trade printed on an old book) |
+| out_of_session | events in closed phases of the exchange calendar |
+| trading_days, missing_days | calendar trading days in the covered range; days with no in-session event |
+| worst_session_coverage | first-to-last in-session event / session length, worst day |
+| max_session_gap_s, gaps_over_threshold | gaps inside sessions including open -> first and last -> close; closed periods never count |
+
+`QualityReport.gate(QualityThresholds(...))` raises `DataQualityError` listing every breach
+(defaults: zero duplicates, ordering errors, bad timestamps, invalid books, out-of-session
+rows and missing days; 5% stale). `to_markdown(provenance)` starts with the provenance
+header; notes flag a missing holiday list and `depth_snapshot` data.
 
 ## Dependencies
 
@@ -139,3 +182,8 @@ Hotspots (cProfile):
    strategy's time. Candidate fix: plain Python sums over the first `n_levels` values.
 
 Neither is optimised yet. Any change must keep the golden hashes identical.
+
+Event layer on the same file (one contract, measured once, no optimisation):
+`annotate` ~142k rows/s (per-row Python lists for the contract columns - a vectorised mapping
+is the obvious candidate if profiling on real chains shows it matters), store write ~71k
+rows/s at 29.9 bytes/row on disk, read ~295k rows/s, `quality_report` ~68k rows/s.

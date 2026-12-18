@@ -6,7 +6,7 @@ Kite Connect. Market-specific adapters feed a shared engine: one strategy interf
 manager, one order model and one evaluation protocol. Live trading is disabled.
 
 > **Status (honest summary).** The research engines, strategies, risk management, Monte Carlo,
-> paper trading and both market adapters are implemented and covered by 150 tests. Results so
+> paper trading and both market adapters are implemented and covered by 201 tests. Results so
 > far use real **public** data (Yahoo Finance daily and 5-minute, including a NIFTY *index*
 > proxy) and clearly labelled **synthetic** tick data. No licensed Databento tick data and no
 > Kite credentials were available, so the CME tick loader is verified on Databento's public
@@ -102,7 +102,7 @@ pip install -r requirements-lock.txt
 pip install -e . --no-deps
 pip install -r requirements-databento.txt   # optional (after -e): Databento reader
 python scripts\fetch_databento_samples.py  # optional: public Apache-2.0 samples for 4 tests
-pytest -q                                   # 150 tests
+pytest -q                                   # 201 tests
 python -m fdsb india                        # NIFTY vs ES candle strategies  -> reports\india_nifty_strategies.md
 python -m fdsb paper                        # paper-trading demo (synthetic) -> reports\paper_trading_demo.md
 python -m fdsb all                          # every report (~13 minutes)
@@ -133,7 +133,7 @@ python -m fdsb all            # everything above, in order -> reports/*.md (~15 
 python -m fdsb download       # refresh the daily data snapshot
 python -m fdsb india          # NIFTY 50 vs ES candle strategies (~15 s)
 python -m fdsb paper          # paper-trading demo on synthetic Kite-format ticks (~20 s)
-pytest                        # 150 tests (4 need the public Databento fixtures - see below)
+pytest                        # 201 tests (4 need the public Databento fixtures - see below)
 ```
 
 ---
@@ -369,11 +369,13 @@ src/fdsb/
 │   ├── research.py           #   chronological predictive-power evaluation
 │   └── strategies.py         #   order-book imbalance strategy (taker / maker)
 ├── events/                   # market-independent event layer (labels, contract identity, provenance,
-│                             #   raw store, provider adapters, exchange calendars) - docs/EVENT_DATA.md
+│                             #   raw store, provider adapters, exchange calendars, exchange-aware
+│                             #   Parquet/DuckDB store, data-quality report and gate) - docs/EVENT_DATA.md
 ├── simulation/               # monte_carlo.py, bootstrap.py, execution_stress.py
 ├── trading/                  # market-agnostic core: contracts, candles, costs, orders, risk,
 │                             #   bar strategies, candle backtester, evaluation, paper trading, replay
-├── india/                    # NSE: Kite instrument master, sessions, Kite candles, contract series, proxies
+├── india/                    # NSE: instrument master, F&O contract master (CE/PE, dated specs, tokens,
+│                             #   chains), exchange calendar, sessions, Kite candles, contract series, proxies
 ├── brokers/kite/             # Kite Connect: credentials, REST, WebSocket ticker, guarded live broker
 ├── analytics/metrics.py      # CAGR, Sharpe, Sortino, Calmar, drawdown, VaR/CVaR, win rate, profit factor
 ├── reporting/                # charts + markdown reports
@@ -381,8 +383,9 @@ src/fdsb/
 ├── pipelines_tick.py         # tick engine + Monte Carlo studies
 ├── pipelines_india.py        # NIFTY / ES candle strategies, paper-trading demo
 └── __main__.py               # CLI
-tests/                        # 150 tests: engines, causality, Black-76, rolls, tick engine, simulation,
-                              #   Databento, trading core, NSE adapter, Kite (mocked), paper trading
+tests/                        # 201 tests: engines, causality, Black-76, rolls, tick engine, simulation,
+                              #   Databento, trading core, NSE adapter, Kite (mocked), paper trading,
+                              #   event layer, NSE calendar / contracts, event store, data quality
 scripts/                      # fetch public Databento samples, free cost quotation
 docs/TICK_ENGINE.md           # design notes: framework choice, schema, fill model, limitations
 docs/DATA_PROVENANCE.md       # data sources, licensing, real/synthetic separation, ingestion

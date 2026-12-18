@@ -19,6 +19,30 @@
 * The candle backtester and paper trader flatten intraday positions at a configurable
   clock time (default 15:20 IST).
 
+## Exchange calendar (`fdsb.india.calendar.NSECalendar`)
+* Implements the market-independent `ExchangeCalendar` used by the event store and the
+  data-quality report; `get_calendar("NSE")` loads a default instance on first use.
+* Trade date = IST date. Phases: `pre_open`, `regular`, `special`, `closed`.
+* Trading day = weekday that is not a holiday, plus special sessions (e.g. Muhurat), which
+  replace the normal hours for that day.
+* Holidays come from the NSE circular, transcribed to a CSV (`load_holidays_csv`). Without
+  it, `holidays_loaded` is False and quality reports list holidays as missing days.
+* Session hours are an effective-dated table. The default holds only 09:15-15:30 IST. An
+  F&O pre-open window is **not assumed**; add a `SessionSchedule` with `pre_open` once its
+  hours and start date are checked against the NSE circular.
+
+## F&O contract master (`fdsb.india.contracts.NSEContractMaster`)
+* Built on the dated instrument snapshots: FUT, CE and PE rows become exchange-independent
+  `ContractId`s (e.g. `NSE:NFO:NIFTY:OPT:2026-12-29:26000:CE`); index rows become
+  `NSE:IDX:<name>:IDX`; other rows are skipped and counted.
+* `spec(contract, date)` returns lot size and tick size from the latest snapshot on or before
+  the date, with the snapshot date as its source.
+* `registry()` maps Kite instrument tokens and NSE exchange tokens to contracts from the
+  first snapshot listing them until expiry, so a token reused after expiry resolves to the new
+  contract.
+* `expiries`, `classify_expiries` (monthly = last listed expiry of a calendar month) and
+  `chain` (CE and PE per strike; a missing leg stays missing) read only what is listed.
+
 ## Contract selection and rollover
 * `select_contract(master, "NIFTY", date, roll_days_before_expiry=3)` returns the nearest
   expiry at least N days away, plus the reason. `roll_schedule` applies it per trade date.
