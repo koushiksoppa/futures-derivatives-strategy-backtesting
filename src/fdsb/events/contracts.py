@@ -69,8 +69,7 @@ def _to_strike(value) -> Decimal | None:
 
 def format_strike(strike: Decimal) -> str:
     """26000 -> '26000', 22.50 -> '22.5' (no float artefacts, no exponent)."""
-    s = format(strike.normalize(), "f")
-    return s
+    return format(strike.normalize(), "f")
 
 
 def _check_token(name, value):
@@ -207,6 +206,13 @@ class ContractRegistry:
             if overlaps and e.contract != contract:
                 raise ValueError(f"{source} id {native_id} already maps to {e.contract.key} "
                                  f"from {e.valid_from} to {e.valid_to or 'open'}")
+        # the same mapping seen again (e.g. in consecutive daily snapshots): merge overlapping windows
+        same = [e for e in entries if e.contract == contract
+                and (vt is None or e.valid_from <= vt) and (e.valid_to is None or vf <= e.valid_to)]
+        for e in same:
+            entries.remove(e)
+            vf = min(vf, e.valid_from)
+            vt = None if (vt is None or e.valid_to is None) else max(vt, e.valid_to)
         entries.append(_Mapping(contract, vf, vt))
         entries.sort(key=lambda e: e.valid_from)
 
