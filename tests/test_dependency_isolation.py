@@ -24,6 +24,8 @@ def test_core_imports_and_cli_without_broker_dependencies():
         import fdsb.events.store, fdsb.events.quality, fdsb.india.calendar, fdsb.india.contracts
         import fdsb.events.vendor_csv, fdsb.india.nse_hist, fdsb.tick.databento_adapter
         import fdsb.events.replay, fdsb.india.nse_book, fdsb.execution, fdsb.tick.matcher
+        import fdsb.options.strategy, fdsb.options.payoff, fdsb.options.risk, fdsb.options.settlement
+        import fdsb.options.costs, fdsb.options.execution
         import fdsb.brokers.kite.snapshot_adapter          # reading recorded frames needs no websockets
         import fdsb.tick, fdsb.tick.storage, fdsb.trading.backtest, fdsb.options.black76
         import fdsb.simulation, fdsb.analytics.metrics, fdsb.india.instruments

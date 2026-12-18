@@ -181,6 +181,10 @@ class MultiContext:
     def equity(self):
         return self._e.mark_equity()
 
+    def order(self, order_id):
+        """Read-only lookup of any order submitted in this run (live or finished)."""
+        return self._e.order_by_id.get(order_id)
+
     def open_orders(self, key=None):
         return {i: o for m_key, m in self._e.matchers.items() if key in (None, m_key) for i, o in m.live.items()}
 
@@ -289,6 +293,7 @@ class MultiInstrumentBacktester:
             o.status = "PENDING" if tgt_key else "REJECTED"
             o.reject_reason = None if tgt_key else "UNKNOWN_ORDER"
             self.all_orders.append(o)
+            self.order_by_id[o.id] = o
             if tgt_key:
                 heapq.heappush(self.pending, (o.ts_arrival, o.id, o))
             return o.id
@@ -296,6 +301,7 @@ class MultiInstrumentBacktester:
                       t, t_obs, t_sub, t_sub + self.cfg.order_latency_ns, instrument=key or "", tif=tif,
                       stop_px=stop_px, experimental=order_type == STOP)
         self.all_orders.append(o)
+        self.order_by_id[o.id] = o
         reason = self._submit_reject(key, side, lots, order_type, limit_px, tif, stop_px)
         if reason:
             o.status, o.reject_reason = "REJECTED", reason
@@ -421,6 +427,7 @@ class MultiInstrumentBacktester:
         self.fees, self.traded = defaultdict(float), defaultdict(float)
         self.episodes = defaultdict(dict)
         self.pending, self.all_orders, self.fills, self.round_trips = [], [], [], []
+        self.order_by_id = {}
         self.order_instrument, self.stops = {}, defaultdict(dict)
         self.rejections = defaultdict(int)
         self.next_id, self.t, self.replay_index = 0, 0, -1
