@@ -22,14 +22,16 @@
 ## Exchange calendar (`fdsb.india.calendar.NSECalendar`)
 * Implements the market-independent `ExchangeCalendar` used by the event store and the
   data-quality report; `get_calendar("NSE")` loads a default instance on first use.
-* Trade date = IST date. Phases: `pre_open`, `regular`, `special`, `closed`.
+* Trade date = IST date. Phases: `regular`, `special`, `closed`.
 * Trading day = weekday that is not a holiday, plus special sessions (e.g. Muhurat), which
   replace the normal hours for that day.
 * Holidays come from the NSE circular, transcribed to a CSV (`load_holidays_csv`). Without
-  it, `holidays_loaded` is False and quality reports list holidays as missing days.
-* Session hours are an effective-dated table. The default holds only 09:15-15:30 IST. An
-  F&O pre-open window is **not assumed**; add a `SessionSchedule` with `pre_open` once its
-  hours and start date are checked against the NSE circular.
+  it, `holidays_loaded` is False, quality reports list holidays as missing days and the
+  default quality gate **fails** unless `require_holidays=False` is passed explicitly.
+* Session hours are an effective-dated table. The default holds only 09:15-15:30 IST.
+* **F&O pre-open is unsupported** until its hours and start date are verified against an
+  NSE circular: a schedule with a `pre_open` window is rejected. Pre-open records in data
+  (NSE files mark them `PO`) fall in the `closed` phase and are reported as out of session.
 
 ## F&O contract master (`fdsb.india.contracts.NSEContractMaster`)
 * Built on the dated instrument snapshots: FUT, CE and PE rows become exchange-independent
@@ -40,8 +42,19 @@
 * `registry()` maps Kite instrument tokens and NSE exchange tokens to contracts from the
   first snapshot listing them until expiry, so a token reused after expiry resolves to the new
   contract.
-* `expiries`, `classify_expiries` (monthly = last listed expiry of a calendar month) and
-  `chain` (CE and PE per strike; a missing leg stays missing) read only what is listed.
+* `expiries` and `chain` (CE and PE per strike; a missing leg stays missing) read only what
+  is listed.
+* `classify_expiries` marks the last listed expiry of a calendar month `monthly_inferred`
+  with `basis="inferred"`, `verified=False`. Passing authoritative exchange contract data
+  (`authoritative={expiry: "weekly"|"monthly"}`) sets `basis="authoritative"` and shows in
+  `inference_agrees` where the inference was wrong.
+* Underlying names: no implicit mapping. `UnderlyingAliases` (explicit records or a CSV with
+  `exchange,native,canonical`) maps e.g. Kite's index `NIFTY 50` to `NIFTY`; the exchange
+  spelling stays in `native_underlying` / `native_symbol`.
+
+## Historical order and trade data
+NSE Data & Analytics F&O files are parsed by `fdsb.india.nse_hist`; formats, validation and
+findings on NSE's official sample are in [NSE_HISTORICAL_DATA.md](NSE_HISTORICAL_DATA.md).
 
 ## Contract selection and rollover
 * `select_contract(master, "NIFTY", date, roll_days_before_expiry=3)` returns the nearest

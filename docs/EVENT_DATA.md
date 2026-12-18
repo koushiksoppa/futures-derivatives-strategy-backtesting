@@ -5,10 +5,11 @@ messages) from any licensed provider and any exchange. It sits on top of the exi
 row schema (`fdsb.tick.schema`) and event-driven engine (`fdsb.tick.engine`); CME code and
 CME session handling are unchanged.
 
-**Status: T0 + T1.** Labels, contract identity, provenance, raw-file preservation, the
+**Status: T0 + T1 + T2.** Labels, contract identity, provenance, raw-file preservation, the
 calendar interface (CME and NSE), the NSE F&O contract master, the exchange-aware event store
-and the data-quality report exist and are tested on fixtures. Provider adapters (T2),
-multi-contract replay and book reconstruction (T3) and the matcher refactor (T4) are next. **No real historical tick dataset is present in this
+and the data-quality report exist and are tested on fixtures. Four provider adapters
+exist (T2, below). Multi-contract replay and book reconstruction (T3) and the matcher
+refactor (T4) are next. **No real historical tick dataset is present in this
 repository** (see "Data present").
 
 ## Labels
@@ -87,7 +88,32 @@ timestamp meaning and resolution, and implements `read_raw` (raw chunks, untouch
 `normalize` (standard rows plus the `ContractId` of each native symbol). `ingest` does the
 rest for every provider the same way: preserve the raw file, build provenance, normalize
 chunk by chunk, annotate, check labels, and either return the frame or stream chunks to a
-sink. Only delivered files (actual or fixture) are ingested.
+sink. Only delivered files (actual or fixture) are ingested; empty chunks (e.g. a block of
+heartbeats) are skipped.
+
+| Adapter | Module | Granularity | Input | Verified on |
+|---|---|---|---|---|
+| NSE historical F&O orders / trades | `fdsb.india.nse_hist` | order_level / trade_tick | NSE Data & Analytics files, v1.19 layouts | **NSE's official sample** (600,000 genuine records) + synthetic layouts - see [NSE_HISTORICAL_DATA.md](NSE_HISTORICAL_DATA.md) |
+| Databento (CME) | `fdsb.tick.databento_adapter` | mbo -> order_level, mbp-10/mbp-1 -> l1_tick, trades -> trade_tick | DBN files | Databento's public samples: output equals the legacy loader bit-for-bit |
+| Generic vendor CSV | `fdsb.events.vendor_csv` | one per explicit `CsvSchema` | CSV exports (e.g. TrueData, Global Datafeeds) | hand-built fixtures only - no vendor file obtained |
+| Kite snapshots | `fdsb.brokers.kite.snapshot_adapter` | **depth_snapshot only** | recorded WebSocket frames (JSONL: `recv_ns`, `seq`, base64 frame) | hand-built frames only |
+
+* **Databento wrapper**: decoding is the unchanged `fdsb.tick.databento.load`; contract
+  identity comes from the vendor's definition records (`contracts_from_definitions`,
+  outright futures; options and spreads listed as unsupported). Reference schemas
+  (definition, statistics, status) are not event streams and are refused.
+* **Vendor CSV**: nothing is inferred from headers. The schema names every source column,
+  the timestamp format and time zone, the event type (fixed or mapped), an optional
+  aggressor map and price divisor, and how instruments resolve (explicit contract keys,
+  or a dated registry id space resolved on each row's exchange trade date). Candle columns
+  are refused; unparseable values, unmapped codes and unknown instruments fail the file or,
+  with `errors="report"`, are dropped and listed by data row.
+* **Kite snapshots**: packet framing must add up exactly, packet lengths must be known, the
+  capture sequence must strictly increase; heartbeats and ltp / quote packets are counted,
+  only `full` packets become 5-level book snapshots (with order counts, last trade, volume,
+  OI). `ts_event` is Kite's exchange time (whole seconds), `ts_recv` the capture time.
+  Tokens resolve through the dated contract master on the IST date of capture. The adapter
+  cannot produce any granularity except `depth_snapshot`.
 
 ## Calendars
 
@@ -136,7 +162,9 @@ data/events/<data_class>/exchange=<EX>/dataset=<dataset>/trade_date=YYYY-MM-DD/
 `QualityReport.gate(QualityThresholds(...))` raises `DataQualityError` listing every breach
 (defaults: zero duplicates, ordering errors, bad timestamps, invalid books, out-of-session
 rows and missing days; 5% stale). `to_markdown(provenance)` starts with the provenance
-header; notes flag a missing holiday list and `depth_snapshot` data.
+header; notes flag a missing holiday list and `depth_snapshot` data. **A missing holiday
+list fails the gate by default** (a missing day cannot be told from a holiday);
+`require_holidays=False` is the explicit override.
 
 ## Dependencies
 
@@ -152,7 +180,8 @@ core never loads `fdsb.brokers`.
 | `data/synthetic/es_synth_mbp5.parquet` (596,341 rows) | synthetic | generated ES 5-level book, git-ignored |
 | `tests/fixtures/databento/GLBX.MDP3/*.dbn.zst` (6 files, 188-479 bytes) | fixture | vendor sample records for parser tests, git-ignored |
 | `data/raw/yahoo/*.csv`, `data/raw/*.csv` | actual candles | candles, not events; never converted |
-| NSE / Kite / vendor tick files | - | **none** |
+| `tests/fixtures/nse/FAO/*` (NSE `Sample_FOsegment.zip`, 300,000 orders + 300,000 trades) | fixture | official NSE sample, genuine records, git-ignored; appears time-shifted (see NSE_HISTORICAL_DATA.md) |
+| Licensed NSE / Kite / vendor tick files | - | **none** |
 
 ## Regression protection
 
