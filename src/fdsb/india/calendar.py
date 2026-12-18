@@ -5,15 +5,19 @@ Implements ``fdsb.events.calendar.ExchangeCalendar`` for NSE:
 * trade date = IST calendar date (NSE F&O has no overnight session);
 * trading day = Monday-Friday that is not an exchange holiday, plus any
   special session (e.g. Muhurat trading, which may fall on a weekend);
-* session phases: ``pre_open``, ``regular``, ``special`` and ``closed``.
+* session phases: ``regular``, ``special`` and ``closed``.
 
 Nothing year-specific is hard-coded. Holidays and special sessions come from
 the lists NSE publishes by circular (load them with ``load_holidays_csv`` /
 pass ``special_sessions``). Session hours are an *effective-dated* table:
 the default has only the regular market 09:15-15:30 IST (the hours used by
-``fdsb.india.sessions``). A pre-open window for F&O is not assumed - add a
-``SessionSchedule`` with ``pre_open`` once its hours and effective date are
-verified against the NSE circular.
+``fdsb.india.sessions``).
+
+F&O pre-open is **unsupported**: its hours and start date have not been
+verified against an NSE circular, so a schedule with a ``pre_open`` window is
+rejected. Pre-open activity in the data (e.g. NSE historical records with
+indicator ``PO``) therefore falls in the ``closed`` phase and is reported as
+out-of-session by the quality report, never silently accepted.
 
 Without a holiday list a weekday holiday looks like a normal trading day
 (``holidays_loaded`` is False and quality reports say so); missing data on
@@ -52,8 +56,9 @@ class SessionSchedule:
     source: str = ""
 
     def __post_init__(self):
-        if self.pre_open is not None and self.pre_open.end > self.regular.start:
-            raise ValueError("pre-open must end before the regular session starts")
+        if self.pre_open is not None:
+            raise ValueError("F&O pre-open is unsupported until its hours and effective date are "
+                             "verified against an NSE circular")
 
 
 @dataclass(frozen=True)
@@ -68,7 +73,7 @@ DEFAULT_SCHEDULES = (
                     source="NSE F&O normal market 09:15-15:30 IST (fdsb.india.sessions)"),
 )
 
-PHASES = ("pre_open", "regular", "special", "closed")
+PHASES = ("regular", "special", "closed")
 
 
 def _date(value) -> date:
@@ -90,7 +95,7 @@ def load_holidays_csv(path, date_column="date") -> list[date]:
 class NSECalendar:
     exchange = "NSE"
     timezone = EXCHANGE_TZ
-    main_phases = ("regular", "special")     # continuous trading; pre-open is in session but not main
+    main_phases = ("regular", "special")
 
     def __init__(self, holidays: Iterable = None, special_sessions: Iterable[SpecialSession] = (),
                  schedules: Iterable[SessionSchedule] = DEFAULT_SCHEDULES, holiday_source: str = ""):
@@ -132,11 +137,7 @@ class NSECalendar:
             return {"special": self.special[d].window}
         if not self.is_trading_day(d):
             return {}
-        s = self.schedule_for(d)
-        out = {"regular": s.regular}
-        if s.pre_open is not None:
-            out["pre_open"] = s.pre_open
-        return out
+        return {"regular": self.schedule_for(d).regular}
 
     def session_bounds_ns(self, day, phase=None) -> tuple[int, int] | None:
         """(open, close) of the day's trading session in UTC nanoseconds.
@@ -165,7 +166,7 @@ class NSECalendar:
         for d in np.unique(days):
             day = pd.Timestamp(d).date()
             mask = days == d
-            for phase in ("pre_open", "regular", "special"):
+            for phase in ("regular", "special"):
                 b = self.session_bounds_ns(day, phase)
                 if b is not None:
                     out[mask & (ts >= b[0]) & (ts < b[1])] = phase

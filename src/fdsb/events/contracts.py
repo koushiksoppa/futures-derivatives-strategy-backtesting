@@ -175,6 +175,55 @@ class ContractId:
         return self.key
 
 
+class UnderlyingAliases:
+    """Explicit, configurable underlying names: ``(exchange, native name) -> canonical``.
+
+    Exchanges and vendors name the same underlying differently (Kite lists the
+    index as ``NIFTY 50`` while its F&O contracts use ``NIFTY``). Nothing is
+    mapped implicitly: an unlisted name is used as it is. The native name is
+    always kept next to the canonical one (``native_underlying`` columns), so
+    the original exchange spelling is never lost.
+    """
+
+    def __init__(self, records=(), source: str = ""):
+        self.source = source
+        self._map: dict[tuple[str, str], str] = {}
+        for r in records:
+            ex, native, canon = (str(r["exchange"]).strip().upper(), str(r["native"]).strip().upper(),
+                                 str(r["canonical"]).strip().upper())
+            _check_token("canonical", canon)
+            prev = self._map.get((ex, native))
+            if prev is not None and prev != canon:
+                raise ValueError(f"{ex} {native!r} is aliased to both {prev} and {canon}")
+            self._map[(ex, native)] = canon
+
+    @classmethod
+    def from_csv(cls, path) -> "UnderlyingAliases":
+        df = pd.read_csv(path, dtype=str)
+        missing = {"exchange", "native", "canonical"} - set(df.columns)
+        if missing:
+            raise ValueError(f"alias file needs columns exchange, native, canonical (missing {sorted(missing)})")
+        return cls(df.to_dict("records"), source=str(path))
+
+    def canonical(self, exchange: str, native: str) -> str:
+        n = str(native).strip().upper()
+        return self._map.get((str(exchange).strip().upper(), n), n)
+
+    def is_aliased(self, exchange: str, native: str) -> bool:
+        return (str(exchange).strip().upper(), str(native).strip().upper()) in self._map
+
+    def to_frame(self) -> pd.DataFrame:
+        return pd.DataFrame([{"exchange": e, "native": n, "canonical": c}
+                             for (e, n), c in sorted(self._map.items())],
+                            columns=["exchange", "native", "canonical"])
+
+    def __len__(self):
+        return len(self._map)
+
+
+NO_ALIASES = UnderlyingAliases()
+
+
 @dataclass(frozen=True)
 class _Mapping:
     contract: ContractId

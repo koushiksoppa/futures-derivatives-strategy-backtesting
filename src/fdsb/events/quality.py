@@ -21,7 +21,10 @@ list (``holidays_loaded`` False) a holiday shows up as a missing day; the
 report says so instead of hiding it.
 
 ``QualityReport.gate(thresholds)`` raises ``DataQualityError`` listing every
-breached threshold; backtests call it before running. ``to_markdown`` starts
+breached threshold; backtests call it before running. By default the gate
+also fails when an exchange's holiday list is not loaded, because a missing
+trading day cannot then be told from a holiday; ``require_holidays=False`` is
+an explicit, visible override. ``to_markdown`` starts
 with the provenance header so the report always names its dataset.
 """
 
@@ -58,7 +61,7 @@ class QualityThresholds:
     max_missing_days: int = 0
     min_session_coverage: float = 0.0           # worst day, 0..1
     max_session_gap_s: float | None = None
-    require_holidays: bool = False
+    require_holidays: bool = True               # production default; set False only as an explicit override
 
 
 CLOSED_PHASES = ("closed", "maintenance")        # session_phase labels that mean "no trading expected"
@@ -115,8 +118,9 @@ class QualityReport:
             ]
             out += [f"{key}: {msg}" for bad, msg in checks if bad]
         if th.require_holidays:
-            out += [f"{ex}: holiday list not loaded" for ex, info in self.exchange_calendars.items()
-                    if not info.get("holidays_loaded", True)]
+            out += [f"{ex}: holiday list not loaded (missing days cannot be told from holidays; "
+                    f"load the exchange holiday list or override with require_holidays=False)"
+                    for ex, info in self.exchange_calendars.items() if not info.get("holidays_loaded", True)]
         return out
 
     def gate(self, th: QualityThresholds | None = None) -> "QualityReport":

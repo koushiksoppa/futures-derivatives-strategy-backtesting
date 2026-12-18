@@ -172,8 +172,9 @@ def test_holidays_are_not_missing_days_and_clean_data_passes():
     assert with_hol.per_contract.loc[CE.key, "missing_days"] == 0
     assert with_hol.per_contract.loc[CE.key, "worst_session_coverage"] > 0.99
     with_hol.gate(QualityThresholds(min_session_coverage=0.99, max_session_gap_s=60, require_holidays=True))
-    with pytest.raises(DataQualityError, match="holiday"):
-        without.gate(QualityThresholds(max_missing_days=5, require_holidays=True))
+    with pytest.raises(DataQualityError, match="holiday list not loaded"):
+        without.gate(QualityThresholds(max_missing_days=5))                 # required by default
+    without.gate(QualityThresholds(max_missing_days=5, require_holidays=False))   # explicit override
 
 
 def test_sequence_gaps_and_snapshot_note():

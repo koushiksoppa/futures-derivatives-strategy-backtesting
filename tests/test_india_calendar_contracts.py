@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 
 from fdsb.events.calendar import get_calendar, register_calendar
-from fdsb.events.contracts import ContractId
+from fdsb.events.contracts import NO_ALIASES, ContractId, UnderlyingAliases
 from fdsb.india.calendar import (
     NSECalendar, SessionSchedule, SessionWindow, SpecialSession, load_holidays_csv,
 )
@@ -52,16 +52,17 @@ def test_session_phases_weekends_holidays_and_special_sessions():
     assert list(c.in_session(ts)) == [False, True, True, False, False, False, True, False]
 
 
-def test_effective_dated_pre_open_schedule():
+def test_effective_dated_schedules_and_unsupported_pre_open():
     sched = (SessionSchedule(date(1900, 1, 1), SessionWindow(time(9, 15), time(15, 30))),
-             SessionSchedule(date(2026, 12, 15), SessionWindow(time(9, 15), time(15, 30)),
-                             pre_open=SessionWindow(time(9, 0), time(9, 8)), source="fixture"))
+             SessionSchedule(date(2026, 12, 15), SessionWindow(time(9, 30), time(15, 30)), source="fixture"))
     c = NSECalendar(holidays=[], schedules=sched)
-    ts = [ist("2026-12-14 09:05"), ist("2026-12-15 09:05"), ist("2026-12-15 09:10")]
-    assert list(c.session_phase(ts)) == ["closed", "pre_open", "closed"]
-    with pytest.raises(ValueError):
+    ts = [ist("2026-12-14 09:20"), ist("2026-12-15 09:20"), ist("2026-12-15 09:30")]
+    assert list(c.session_phase(ts)) == ["regular", "closed", "regular"]        # hours change by date
+    with pytest.raises(ValueError, match="pre-open is unsupported"):
         SessionSchedule(date(2026, 1, 1), SessionWindow(time(9, 15), time(15, 30)),
-                        pre_open=SessionWindow(time(9, 0), time(9, 20)))
+                        pre_open=SessionWindow(time(9, 0), time(9, 8)))
+    # pre-open activity is "closed" (out of session), never a recognised phase
+    assert list(NSECalendar(holidays=[]).session_phase([ist("2026-12-28 09:05")])) == ["closed"]
 
 
 def test_trading_days_and_bounds():
@@ -164,10 +165,42 @@ def test_expiries_classification_and_chain():
     assert m.expiries("BANKNIFTY", "2026-12-10") == [date(2026, 12, 29)]
     assert m.expiries("NIFTY", "2026-12-10", kind="FUT") == [date(2026, 12, 29)]
     cls = m.classify_expiries("NIFTY", "2026-12-10")
-    assert list(cls["monthly"]) == [False, True] and list(cls["days_to_expiry"]) == [12, 19]
+    assert list(cls["monthly_inferred"]) == [False, True] and list(cls["days_to_expiry"]) == [12, 19]
+    assert set(cls["basis"]) == {"inferred"} and not cls["verified"].any()
+    auth = m.classify_expiries("NIFTY", "2026-12-10", authoritative={"2026-12-29": "monthly",
+                                                                      "2026-12-22": "monthly"})
+    assert list(auth["basis"]) == ["authoritative"] * 2 and auth["verified"].all()
+    assert list(auth["expiry_type"]) == ["monthly", "monthly"]
+    assert list(auth["inference_agrees"]) == [False, True]                  # inference was wrong for 12-22
+    with pytest.raises(ValueError):
+        m.classify_expiries("NIFTY", "2026-12-10", authoritative={"2026-12-29": "quarterly"})
     ch = m.chain("NIFTY", "2026-12-22", "2026-12-10")
     assert list(ch["strike"]) == [26000.0, 26050.0]
     assert ch.loc[0, "ce_contract_key"].endswith(":CE") and ch.loc[0, "pe_contract_key"].endswith(":PE")
     assert pd.isna(ch.loc[1, "pe_contract_key"])                             # missing leg stays missing
     with pytest.raises(KeyError):
         m.chain("NIFTY", "2026-12-22", "2026-12-24")                         # expired, not in later snapshot
+
+
+def test_explicit_underlying_aliases_keep_native_names(tmp_path):
+    t = master().table("2026-12-10")
+    assert "NSE:IDX:NIFTY 50:IDX" in set(t["contract_key"])                  # no implicit mapping
+    aliases = UnderlyingAliases([{"exchange": "NSE", "native": "Nifty 50", "canonical": "NIFTY"}],
+                                source="fixture")
+    m = NSEContractMaster.from_dumps({"2026-12-01": SNAP1}, aliases=aliases)
+    t2 = m.table("2026-12-10")
+    idx = t2[t2["contract_kind"] == "IDX"].iloc[0]
+    assert idx["contract_key"] == "NSE:IDX:NIFTY:IDX" and idx["native_underlying"] == "NIFTY 50"
+    assert set(t2.loc[t2["underlying"] == "NIFTY", "native_underlying"]) == {"NIFTY", "NIFTY 50"}
+    assert aliases.canonical("NSE", "BANKNIFTY") == "BANKNIFTY" and not aliases.is_aliased("NSE", "BANKNIFTY")
+    assert NO_ALIASES.canonical("nse", " nifty 50 ") == "NIFTY 50"
+    with pytest.raises(ValueError, match="aliased to both"):
+        UnderlyingAliases([{"exchange": "NSE", "native": "NIFTY 50", "canonical": "NIFTY"},
+                           {"exchange": "NSE", "native": "NIFTY 50", "canonical": "NIFTY50"}])
+    f = tmp_path / "aliases.csv"
+    f.write_text("exchange,native,canonical\nNSE,NIFTY BANK,BANKNIFTY\n")
+    loaded = UnderlyingAliases.from_csv(f)
+    assert loaded.canonical("NSE", "Nifty Bank") == "BANKNIFTY" and len(loaded) == 1
+    (tmp_path / "bad.csv").write_text("exchange,native\nNSE,X\n")
+    with pytest.raises(ValueError, match="canonical"):
+        UnderlyingAliases.from_csv(tmp_path / "bad.csv")

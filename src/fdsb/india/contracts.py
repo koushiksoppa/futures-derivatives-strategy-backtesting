@@ -16,9 +16,14 @@ Rules:
 * Tokens (``instrument_token``, ``exchange_token``) map to a contract only
   from the snapshot that lists it until its expiry; a token re-used for a
   new contract after that resolves to the new contract (``registry``).
-* Weekly / monthly expiries are classified from what is listed (the last
+* Weekly / monthly expiries are *inferred* from what is listed (the last
   listed expiry of a calendar month is "monthly"), not from weekday rules,
-  because NSE expiry days change by circular.
+  because NSE expiry days change by circular. The inference is labelled
+  ``basis="inferred"``, ``verified=False`` until authoritative exchange
+  contract data is supplied.
+* Underlying names come from the dump unless an explicit
+  ``UnderlyingAliases`` maps them (e.g. Kite's index name ``NIFTY 50`` to
+  ``NIFTY``); the original spelling is kept in ``native_underlying``.
 * Rows that are not futures, options or indices (e.g. spread contracts) are
   skipped and counted, never guessed.
 """
@@ -31,23 +36,27 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from fdsb.events.contracts import ContractId, ContractKind, ContractRegistry
+from fdsb.events.contracts import NO_ALIASES, ContractId, ContractKind, ContractRegistry, UnderlyingAliases
 from fdsb.india.instruments import InstrumentMaster
 
 KITE_EXCHANGES = {"NFO": ("NSE", "NFO"), "BFO": ("BSE", "BFO")}
 TOKEN_SOURCES = ("kite_instrument_token", "nse_exchange_token")
 
 
-def contract_from_kite(row) -> ContractId | None:
-    """``ContractId`` for one Kite instrument-dump row, or None for unsupported types."""
+def contract_from_kite(row, aliases: UnderlyingAliases = NO_ALIASES) -> ContractId | None:
+    """``ContractId`` for one Kite instrument-dump row, or None for unsupported types.
+
+    The underlying is ``aliases.canonical(exchange, name)``; without an alias the
+    dump's own name is used unchanged."""
     it = str(row["instrument_type"]).upper()
     seg = str(row.get("segment", "")).upper()
-    name = str(row["name"]).strip().upper()
     if seg == "INDICES":
-        return ContractId.index(str(row["exchange"]).upper(), name)
+        ex = str(row["exchange"]).upper()
+        return ContractId.index(ex, aliases.canonical(ex, row["name"]))
     if str(row["exchange"]).upper() not in KITE_EXCHANGES:
         return None
     exchange, segment = KITE_EXCHANGES[str(row["exchange"]).upper()]
+    name = aliases.canonical(exchange, row["name"])
     expiry = row["expiry"]
     if expiry is None or (isinstance(expiry, float) and np.isnan(expiry)) or pd.isna(expiry):
         return None
@@ -74,18 +83,19 @@ class ContractSpec:
 class NSEContractMaster:
     """Dated F&O contract master over ``InstrumentMaster`` snapshots."""
 
-    def __init__(self, master: InstrumentMaster):
+    def __init__(self, master: InstrumentMaster, aliases: UnderlyingAliases = NO_ALIASES):
         self.master = master
+        self.aliases = aliases
         self._tables: dict[date, pd.DataFrame] = {}
         self.skipped: dict[date, int] = {}
 
     @classmethod
-    def from_dumps(cls, dumps: dict) -> "NSEContractMaster":
+    def from_dumps(cls, dumps: dict, aliases: UnderlyingAliases = NO_ALIASES) -> "NSEContractMaster":
         items = sorted(dumps.items(), key=lambda kv: pd.Timestamp(kv[0]))
         m = InstrumentMaster.from_dump(items[0][1], items[0][0])
         for d, dump in items[1:]:
             m.add_snapshot(dump, d)
-        return cls(m)
+        return cls(m, aliases)
 
     # ------------------------------------------------------------------ snapshot tables
     def snapshot_dates(self) -> list[date]:
@@ -103,13 +113,14 @@ class NSEContractMaster:
         snap = self._snapshot_date(on)
         if snap not in self._tables:
             raw = self.master.snapshots[snap]
-            ids = [contract_from_kite(r) for r in raw.to_dict("records")]
+            ids = [contract_from_kite(r, self.aliases) for r in raw.to_dict("records")]
             keep = np.array([c is not None for c in ids], dtype=bool)
             self.skipped[snap] = int((~keep).sum())
             df = raw[keep].reset_index(drop=True)
             cids = [c for c in ids if c is not None]
             ident = pd.DataFrame([c.columns() for c in cids])
             df = pd.concat([df.drop(columns=["exchange", "segment", "expiry", "strike"]), ident], axis=1)
+            df["native_underlying"] = df["name"].astype(str).str.strip()          # exchange spelling, kept
             df["contract"] = cids
             df["snapshot_date"] = snap
             if df["contract_key"].duplicated().any():
@@ -154,16 +165,36 @@ class NSEContractMaster:
         exp = sorted({date.fromisoformat(e) for e in sel["expiry"].dropna()})
         return [e for e in exp if e >= on_d]
 
-    def classify_expiries(self, underlying, on, kind="OPT") -> pd.DataFrame:
-        """Each listed expiry with ``monthly`` = last listed expiry of its calendar month."""
+    def classify_expiries(self, underlying, on, kind="OPT", authoritative=None) -> pd.DataFrame:
+        """Listed expiries with a weekly / monthly classification and its basis.
+
+        ``monthly_inferred`` is True for the last listed expiry of a calendar
+        month. It is an *inference* from what the snapshot lists, not exchange
+        contract data: ``basis`` says "inferred" and ``verified`` is False.
+        Pass ``authoritative`` ({expiry date: "weekly" | "monthly"}, taken from
+        exchange contract data) to set ``expiry_type`` with ``basis`` =
+        "authoritative"; ``inference_agrees`` then shows where the inference
+        was right. Expiries missing from ``authoritative`` stay inferred.
+        """
         exp = self.expiries(underlying, on, kind)
-        df = pd.DataFrame({"expiry": exp})
-        if df.empty:
-            return df.assign(monthly=pd.Series(dtype=bool), days_to_expiry=pd.Series(dtype=int))
+        on_d = pd.Timestamp(on).date()
         month = [(e.year, e.month) for e in exp]
         last = {m: e for m, e in zip(month, exp)}
-        df["monthly"] = [last[m] == e for m, e in zip(month, exp)]
-        df["days_to_expiry"] = [(e - pd.Timestamp(on).date()).days for e in exp]
+        df = pd.DataFrame({"expiry": exp,
+                           "monthly_inferred": pd.array([last[m] == e for m, e in zip(month, exp)], dtype=bool),
+                           "days_to_expiry": [(e - on_d).days for e in exp]})
+        df["expiry_type"] = np.where(df["monthly_inferred"], "monthly", "weekly")
+        df["basis"] = "inferred"
+        df["verified"] = False
+        df["inference_agrees"] = pd.array([pd.NA] * len(df), dtype="boolean")
+        auth = {pd.Timestamp(k).date(): str(v).lower() for k, v in (authoritative or {}).items()}
+        bad = set(auth.values()) - {"weekly", "monthly"}
+        if bad:
+            raise ValueError(f"authoritative expiry types must be weekly or monthly, got {sorted(bad)}")
+        for i, e in enumerate(df["expiry"]):
+            if e in auth:
+                df.loc[i, ["expiry_type", "basis", "verified"]] = [auth[e], "authoritative", True]
+                df.loc[i, "inference_agrees"] = (auth[e] == "monthly") == bool(df.loc[i, "monthly_inferred"])
         return df
 
     def chain(self, underlying, expiry, on) -> pd.DataFrame:
