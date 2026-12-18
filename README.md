@@ -118,7 +118,8 @@ pip install -e . --no-deps                # makes `python -m fdsb` importable
 ```
 
 `requirements.txt` / `pyproject.toml` hold minimum versions (`pip install -e ".[dev]"` resolves
-them yourself). Without the editable install, prefix commands with `PYTHONPATH=src`.
+them yourself). Historical research and backtesting need no broker packages: `requests` and
+`websockets` are only for the optional Kite live adapter (`pip install -e ".[kite]"`). Without the editable install, prefix commands with `PYTHONPATH=src`.
 
 ```bash
 python -m fdsb trend          # multi-asset trend following                (~30 s)
@@ -367,6 +368,8 @@ src/fdsb/
 │   ├── features.py           #   spread, microprice, imbalance, OFI, trade flow, realized vol
 │   ├── research.py           #   chronological predictive-power evaluation
 │   └── strategies.py         #   order-book imbalance strategy (taker / maker)
+├── events/                   # market-independent event layer (labels, contract identity, provenance,
+│                             #   raw store, provider adapters, exchange calendars) - docs/EVENT_DATA.md
 ├── simulation/               # monte_carlo.py, bootstrap.py, execution_stress.py
 ├── trading/                  # market-agnostic core: contracts, candles, costs, orders, risk,
 │                             #   bar strategies, candle backtester, evaluation, paper trading, replay
