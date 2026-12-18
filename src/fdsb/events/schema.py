@@ -115,15 +115,15 @@ def check_labels(events: pd.DataFrame) -> None:
         raise LabelError("rows without a contract_key")
     if (events["instrument"] != events["contract_key"]).any():
         raise LabelError("instrument must equal contract_key in labelled frames")
-    for key in events["contract_key"].unique():
-        cols = ContractId.from_key(key).columns()
-        sub = events.loc[events["contract_key"] == key, ["exchange", "underlying", "contract_kind",
-                                                         "expiry", "option_type"]]
-        for c in sub.columns:
-            vals = sub[c].dropna().unique()
-            expected = cols[c]
-            if (expected is None and len(vals)) or (expected is not None and list(vals) != [expected]):
-                raise LabelError(f"{c} of {key} does not match its contract key")
+    # one row per distinct (contract, identity columns): a contract whose rows disagree appears twice
+    ident_cols = ["exchange", "underlying", "contract_kind", "expiry", "option_type"]
+    ident = events[["contract_key"] + ident_cols].astype(object).where(events[["contract_key"] + ident_cols].notna(),
+                                                                       None).drop_duplicates()
+    for row in ident.itertuples(index=False):
+        cols = ContractId.from_key(row.contract_key).columns()
+        for c in ident_cols:
+            if getattr(row, c) != cols[c]:
+                raise LabelError(f"{c} of {row.contract_key} does not match its contract key")
 
 
 def contracts_in(events: pd.DataFrame) -> list[ContractId]:

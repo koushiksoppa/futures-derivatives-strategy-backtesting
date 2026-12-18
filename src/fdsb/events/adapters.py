@@ -90,11 +90,13 @@ def ingest(adapter: ProviderAdapter, path, granularity, data_class=DataClass.ACT
     frames, rows, n_chunks, keys = [], 0, 0, set()
     for chunk in adapter.read_raw(rec.path):
         events, contracts = adapter.normalize(chunk, registry)
+        n_chunks += 1
+        if not len(events):                     # e.g. a block of heartbeats or of rejected records
+            continue
         reject_candles(events.columns)
         labelled = annotate(events, prov, contracts)
         check_labels(labelled)
         rows += len(labelled)
-        n_chunks += 1
         keys.update(labelled["contract_key"].unique())
         if sink is not None:
             sink(labelled)
