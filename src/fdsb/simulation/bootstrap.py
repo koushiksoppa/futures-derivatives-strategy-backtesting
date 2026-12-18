@@ -46,6 +46,23 @@ def stationary_indices(n, mean_block_len, rng):
     return idx
 
 
+def stationary_indices_vectorized(n, mean_block_len, rng):
+    """Same output as ``stationary_indices`` for the same ``rng`` state, without a Python loop.
+
+    It consumes the identical random draws in the identical order; position i continues the
+    block that started at the last block start j <= i: index = (start_j + i - j) mod n."""
+    p = 1.0 / mean_block_len
+    first = rng.integers(0, n)
+    new_block = rng.random(n) < p
+    starts = rng.integers(0, n, n)
+    pos = np.arange(n)
+    is_start = new_block.copy()
+    is_start[0] = True
+    last = np.maximum.accumulate(np.where(is_start, pos, 0))
+    base = np.where(last == 0, first, starts[last])
+    return ((base + pos - last) % n).astype(np.int64)
+
+
 def resample(returns, method="stationary", block_len=None, n_boot=1000, seed=0):
     """Yield ``n_boot`` resampled return arrays."""
     r = np.asarray(returns, dtype=float)
