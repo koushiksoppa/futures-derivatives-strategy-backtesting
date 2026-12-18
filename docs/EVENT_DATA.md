@@ -5,12 +5,12 @@ messages) from any licensed provider and any exchange. It sits on top of the exi
 row schema (`fdsb.tick.schema`) and event-driven engine (`fdsb.tick.engine`); CME code and
 CME session handling are unchanged.
 
-**Status: T0 - T3.** Labels, contract identity, provenance, raw-file preservation, the
-calendar interface (CME and NSE), the NSE F&O contract master, the exchange-aware event store
-and the data-quality report exist and are tested on fixtures. Four provider adapters
-exist (T2), plus chronological multi-source replay and NSE order-book reconstruction
-(T3). The matcher refactor and multi-instrument engine (T4) are next. **No real historical tick dataset is present in this
-repository** (see "Data present").
+**Scope.** Labels, contract identity, provenance, raw-file preservation, the calendar
+interface (CME and NSE), the NSE F&O contract master, the exchange-aware event store, the
+data-quality report, four provider adapters, chronological multi-source replay and NSE
+order-book reconstruction. The execution backtester (`fdsb.tick.engine`) remains
+single-instrument. **No licensed historical tick dataset is present in this repository**
+(see "Data present").
 
 ## Labels
 

@@ -94,7 +94,7 @@ record by rule and record number.
 * 160,157 orders carry a non-zero disclosed quantity although the FAQ says
   disclosed quantity does not apply to F&O. Kept as delivered.
 * Every order's first message is an entry, so per-contract books can be
-  rebuilt from empty (T3).
+  rebuilt from empty (see "Order-book reconstruction").
 * Trades give buy and sell order numbers but no aggressor flag
   (`aggressor = 0`).
 
