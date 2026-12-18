@@ -177,6 +177,26 @@ In the S&P volatility-premium study the delta-hedged short straddle earned +$23.
 against -$19.0m of gamma. The worst days were 16 Mar 2020, 12 Mar 2020 and 5 Feb 2018, which
 were gamma and vega shocks.
 
+**Risk engine (T6, `fdsb.risk`, `fdsb.volatility`, `fdsb.simulation.paths`).**
+* *Accounting first.* Every engine run can be reconciled: cash + marked positions = equity, and
+  equity - initial = realized + unrealized - fees, per contract. Risk snapshots refuse runs that
+  do not reconcile.
+* *One valuation function.* `leg_value` (Black-76 / intrinsic) is shared by T5 analytics, Monte
+  Carlo pricing, Monte Carlo VaR and stress tests, so a scenario P&L and a Greek can never
+  disagree because of two pricing codes.
+* *P vs Q.* Real-world (P) paths with a stated drift source are for VaR and drawdowns;
+  risk-neutral (Q) paths (futures drift 0) are for pricing. Mixing them raises `MeasureError`.
+* *VaR methods.* Historical, parametric (normal / Student-t), delta-normal (labelled an
+  approximation for options) and Monte Carlo full revaluation. On a synthetic short strangle the
+  1-day 99 % delta-normal VaR is about 1.1k INR against 13.4k by full revaluation - gamma risk.
+* *Volatility.* EWMA and GARCH(1,1) by maximum likelihood, checked against Hull's worked
+  examples. On real ES data GARCH has the best out-of-sample QLIKE (1.52 vs 1.58 EWMA, 1.70
+  rolling), but every normal 99 % VaR model fails Kupiec (43-51 exceptions where 20 were
+  expected): volatility updating fixes clustering, not fat tails.
+* *Validation without extra packages.* Hull's VaR / EWMA / GARCH examples, Jorion's Kupiec
+  regions, a hand-counted Christoffersen example, exact GBM moments and Black-76 for Monte Carlo
+  prices.
+
 ---
 
 ## C. Python explanation
@@ -318,6 +338,7 @@ noisy rather than monotonic, which is itself informative about how fragile the s
 * The margin model is a flat percentage.
 * Test periods are short, so intervals are wide.
 * The pure-Python tick loop is too slow for months of MBP-10 without optimisation.
+* Risk models use GBM / normal GARCH and a flat implied volatility; no option history to backtest option VaR.
 
 ---
 
@@ -334,5 +355,9 @@ noisy rather than monotonic, which is itself informative about how fragile the s
 | Trend system (19 futures) Sharpe 95% bootstrap | about -0.15 to 0.83 |
 | Tick engine latency decay (synthetic) | $19.8k (≤1 ms) to $6.1k (1 s) |
 | Short-straddle Greek attribution | theta +$23.4m, gamma -$19.0m |
+| ES GARCH(1,1), 2015-2026 | alpha 0.174, beta 0.796, persistence 0.970 |
+| ES 99 % VaR backtest exceptions (2004 days, 20 expected) | historical 34, EWMA 46, GARCH 43 |
+| Futures book 99 % VaR, 1 day / 10 days (historical) | about $16.5k / $42.9k |
+| Short-strangle 1-day 99 % VaR: delta-normal vs full revaluation | 1.1k vs 13.4k INR |
 | Zerodha futures STT | 0.05% sell side (as of 2026-12-17) |
 | NIFTY lot size | 65 from the Jan-2026 series (75 before) |

@@ -48,7 +48,9 @@ venue changes.
 | `fdsb.options` | Black-76 pricing, Greeks, volatility-premium study |
 | `fdsb.events` | market-independent historical event layer: data classes (actual / synthetic / fixture / reconstructed), granularity labels, exchange-independent contract identity (incl. CE/PE options), provenance, immutable raw store, provider-adapter interface, exchange calendars - see [EVENT_DATA.md](EVENT_DATA.md) |
 | `fdsb.tick` | tick schema, validation, Databento loader, CME sessions/instruments, L3 book, event-driven tick engine |
-| `fdsb.simulation` | trade-sequence Monte Carlo, block bootstrap, execution stress |
+| `fdsb.simulation` | trade-sequence Monte Carlo, block bootstrap, execution stress; P / Q path generation (GBM, historical bootstrap), calibration, MC pricing, validation and convergence (T6) |
+| `fdsb.volatility` | historical, EWMA and GARCH(1,1) volatility, causal rolling forecasts and forecast evaluation (T6) |
+| `fdsb.risk` | post-trade risk: accounting reconciliation, portfolio snapshots, VaR / ES, VaR backtests, stress tests, tail and drawdown analysis (T6) - see [RISK_ENGINE.md](RISK_ENGINE.md) |
 | `fdsb.trading` | market-agnostic core: `FuturesContract`, candles, cost models, orders, risk, bar strategies, candle backtester, evaluation, paper trading, tick replay |
 | `fdsb.india` | NSE instrument master (Kite dump), NSE sessions, Kite candles, per-contract series, Yahoo proxies |
 | `fdsb.brokers.kite` | Kite Connect credentials, REST client, WebSocket ticker, guarded live broker (optional: `pip install -e ".[kite]"`; nothing else depends on it) |
