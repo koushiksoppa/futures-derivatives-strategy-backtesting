@@ -56,3 +56,25 @@ def test_tick_backtest_runs_without_broker_dependencies():
         print(TickBacktester(ev, ImbalanceStrategy(), 'ES=F').run().stats['events'] > 0)
     """)
     assert out.strip() == "True"
+
+
+def test_risk_volatility_and_simulation_do_not_load_broker_or_market_modules():
+    out = _run("""
+        import sys
+        import fdsb.risk, fdsb.risk.accounting, fdsb.risk.portfolio, fdsb.risk.var, fdsb.risk.backtest
+        import fdsb.risk.stress, fdsb.risk.tail, fdsb.volatility, fdsb.volatility.garch, fdsb.volatility.ewma
+        import fdsb.volatility.evaluation, fdsb.simulation.paths, fdsb.simulation.pricing
+        import fdsb.simulation.calibration, fdsb.simulation.validation, fdsb.simulation.convergence
+        print(sorted(m for m in sys.modules if m.startswith(('fdsb.brokers', 'fdsb.india'))))
+    """)
+    assert out.strip() == "[]"
+
+
+def test_risk_command_is_registered_outside_all():
+    out = _run("""
+        from fdsb import pipelines
+        from fdsb.pipelines_risk import RISK_PIPELINES
+        import fdsb.__main__
+        print(sorted(RISK_PIPELINES), 'risk' in pipelines.PIPELINES)
+    """)
+    assert out.strip() == "['risk'] False"

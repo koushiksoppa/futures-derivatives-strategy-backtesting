@@ -12,7 +12,7 @@ leg-by-leg execution) on top. CME futures and options studies run on the same en
 their outputs are protected by bit-for-bit regression tests.
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
-![Tests](https://img.shields.io/badge/tests-356%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-510%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 **Docs:** [Options strategies](docs/OPTIONS_STRATEGIES.md) · [Execution engine](docs/EXECUTION_ENGINE.md) · [Event data](docs/EVENT_DATA.md) · [NSE historical data](docs/NSE_HISTORICAL_DATA.md) ·
@@ -34,6 +34,7 @@ their outputs are protected by bit-for-bit regression tests.
 - [NSE order-book reconstruction](#nse-order-book-reconstruction)
 - [Multi-instrument execution engine](#multi-instrument-execution-engine)
 - [Multi-leg options strategies](#multi-leg-options-strategies)
+- [Risk engine: simulation, volatility, VaR and stress](#risk-engine-simulation-volatility-var-and-stress)
 - [CME compatibility and regression protection](#cme-compatibility-and-regression-protection)
 - [Supported data formats](#supported-data-formats)
 - [Installation](#installation)
@@ -59,6 +60,7 @@ their outputs are protected by bit-for-bit regression tests.
 | **Order-book reconstruction** | Per-contract L3 books from NSE order + trade files, 5-level snapshots with order counts, inferred trade aggressor |
 | **Multi-instrument execution** | One book matcher per contract (futures and CE / PE options), strict order routing, contract-specific tick and lot sizes, costs and position limits, one portfolio |
 | **Options strategies** | 14 multi-leg builders (spreads, straddles, strangles, iron condor, butterfly), exact max profit / loss and breakevens, P&L diagrams, combined Greeks, scenario P&L, labelled margin approximation, contract-specific settlement |
+| **Risk engine** | Accounting reconciliation of every run, P / Q path generation (correlated GBM, historical bootstrap), Monte Carlo pricing, EWMA / GARCH(1,1) volatility, historical / parametric / delta-normal / full-revaluation VaR and ES, Kupiec and Christoffersen backtests, stress and tail analysis |
 | **Execution mechanics** | Market, limit and IOC orders, cancels, partial fills, depth limits, latency stages, slippage, stale-book and halt rejection; every assumption explicit and reported |
 | **Research** | CME / NSE futures and options studies, Black-76 Greeks, Monte Carlo, block bootstrap, chronological train / validation / test evaluation |
 | **Regression safety** | Golden bit-for-bit tests of the tick engine and byte-identical regeneration of all nine report pipelines |
@@ -325,6 +327,34 @@ Details, validation and benchmarks: [docs/OPTIONS_STRATEGIES.md](docs/OPTIONS_ST
 
 ---
 
+## Risk engine: simulation, volatility, VaR and stress
+
+`fdsb.risk`, `fdsb.volatility` and `fdsb.simulation.paths` measure portfolio risk after the
+fact; pre-trade limits stay in `fdsb.trading.risk`.
+
+* **Accounting:** `reconcile()` rebuilds cash, realized / unrealized P&L and fees from the fills
+  and checks them against the engine's positions and equity; risk snapshots refuse runs that do
+  not reconcile.
+* **Paths:** correlated GBM (exact discretisation, antithetic option) and historical joint-row
+  bootstrap (i.i.d., moving or stationary blocks); chunk-independent seeding, terminal-only by
+  default, memory guard. Every path set is tagged **P** (risk) or **Q** (pricing); mixing raises
+  an error.
+* **Volatility:** historical, EWMA and GARCH(1,1) by maximum likelihood with standard errors and
+  explicit warnings; causal rolling forecasts scored by MSE, QLIKE and Mincer-Zarnowitz.
+* **VaR / ES:** historical, normal, Student-t, delta-normal (labelled an approximation for
+  options) and Monte Carlo full revaluation through the same Black-76 function as T5; Kupiec,
+  Christoffersen and conditional-coverage backtests.
+* **Stress and tails:** price / vol / time grids, historical crisis windows from real data,
+  custom scenarios, tail statistics, Hill index and drawdown distributions.
+
+Validated against Hull's VaR, EWMA and GARCH worked examples, Jorion's Kupiec regions, exact
+GBM moments and Black-76. `python -m fdsb risk` writes
+[`reports/risk_engine.md`](reports/risk_engine.md) (not part of `all`). Details:
+[docs/RISK_ENGINE.md](docs/RISK_ENGINE.md), [docs/METHODOLOGY_MATH.md](docs/METHODOLOGY_MATH.md),
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+---
+
 ## CME compatibility and regression protection
 
 The multi-market layer was added without changing CME behaviour:
@@ -461,6 +491,7 @@ print(res.assumptions["queue_model"])
 
 ```bash
 python -m fdsb all        # all nine report pipelines -> reports/*.md (~20 minutes)
+python -m fdsb risk       # risk engine report (~15 s, separate from `all`)
 ```
 
 ---
@@ -471,7 +502,7 @@ python -m fdsb all        # all nine report pipelines -> reports/*.md (~20 minut
 pytest -q
 ```
 
-**Latest verified results (18 Dec 2026, Python 3.11.9):** **356 passed**; the six golden
+**Latest verified results (19 Dec 2026, Python 3.11.9):** **510 passed**; the six golden
 tick-engine scenarios are bit-identical after the matcher extraction, and all nine report
 pipelines regenerate byte-identical reports.
 
@@ -500,6 +531,7 @@ Completed studies built on the platform (full reports in [`reports/`](reports/))
 | Tick engine: order-book imbalance | synthetic order book | out-of-sample taker P&L falls from $19.8k at 0 ms to $6.1k at 1 s latency - mechanics only |
 | Monte Carlo and execution stress | synthetic trades | one extra tick of cost turns +$8.8k into -$1.7k |
 | NIFTY 50 vs CME ES candle strategies | real daily / 5-minute, NIFTY index as proxy | no statistically meaningful out-of-sample edge; intraday VWAP reversion loses out of sample |
+| Risk engine (futures book, ES volatility) | real daily 2015-2026 + synthetic NIFTY options | GARCH beats EWMA and rolling vol on QLIKE, yet every normal 99% VaR fails Kupiec (43-51 exceptions vs 20 expected); delta-normal VaR understates a short strangle's full-revaluation VaR about 12x |
 | Paper trading | synthetic Kite-format ticks | same strategy and risk path as the backtester, paper execution only |
 
 ![Trend following](reports/figures/trend_equity.png)
@@ -527,6 +559,8 @@ Completed studies built on the platform (full reports in [`reports/`](reports/))
   frames and mocked REST responses; live order placement is disabled.
 * **Calendars:** an exchange holiday list must be supplied (the quality gate fails without it
   unless overridden); F&O pre-open is unsupported.
+* **Risk engine:** GBM / normal-GARCH models, flat implied volatility, constant cash over the
+  horizon; no option history to backtest option VaR.
 * **Studies:** Yahoo continuous futures are not roll-adjusted; the options study uses
   VIX-derived implied volatility, not traded option quotes; NIFTY futures results use the cash
   index as a proxy.
@@ -579,11 +613,13 @@ src/fdsb/
 │   ├── costs.py            configurable option charge schedule
 │   ├── execution.py        multi-leg executor and scheduled runner
 │   └── vol_premium.py      volatility risk premium study
-├── simulation/      # Monte Carlo, block bootstrap, execution stress
+├── simulation/      # Monte Carlo, block bootstrap, execution stress, P / Q paths, MC pricing
+├── volatility/      # historical, EWMA, GARCH(1,1), forecast evaluation
+├── risk/            # accounting reconciliation, portfolio snapshots, VaR / ES, backtests, stress, tails
 ├── engine/, strategies/, rolls.py, microstructure/, analytics/, reporting/
 └── pipelines*.py, __main__.py   # report pipelines and CLI
-tests/               # 356 tests (see docs/TESTING.md)
-scripts/             # fetch NSE / Databento samples, execution and options benchmarks, Databento cost quotation
+tests/               # 510 tests (see docs/TESTING.md)
+scripts/             # fetch NSE / Databento samples, execution, options and risk benchmarks, Databento cost quotation
 docs/                # design, data and methodology documentation
 reports/             # generated research reports and figures
 ```

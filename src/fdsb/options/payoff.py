@@ -45,6 +45,28 @@ def intrinsic(leg: OptionLeg, S) -> np.ndarray:
     return np.maximum(S - leg.strike, 0.0) if leg.is_call else np.maximum(leg.strike - S, 0.0)
 
 
+def leg_value(leg: OptionLeg, F, T: float, sigma: float, r: float = 0.0) -> np.ndarray:
+    """Per-unit theoretical value of one leg (public valuation primitive, used by T6 risk).
+
+    * option, ``T > 0``: discounted Black-76 price ``black76.price(F, K, T, sigma, r)``;
+      ``sigma`` must be positive;
+    * option, ``T <= 0``: undiscounted intrinsic value - equal to the cash amount per unit of
+      ``fdsb.options.settlement.settle_at_expiry`` for a cash-settled European option;
+    * futures leg: the price ``F`` itself (a linear position; only value *changes* matter).
+
+    Position value = ``leg.units * leg_value(...)`` (signed lots x lot size x multiplier).
+    ``F`` is the futures / forward price of the leg's expiry. Physical settlement and early
+    exercise are not modelled; volatility is an input (no surface)."""
+    F = np.asarray(F, dtype=float)
+    if not leg.is_option:
+        return F
+    if T <= 0:
+        return np.maximum(F - leg.strike, 0.0) if leg.is_call else np.maximum(leg.strike - F, 0.0)
+    if not sigma > 0:
+        raise ValueError(f"{leg.key}: volatility must be positive before expiry")
+    return black76.price(F, leg.strike, T, sigma, r, "call" if leg.is_call else "put")
+
+
 def _need_single_expiry(strategy: OptionStrategy):
     if not strategy.single_expiry:
         raise MultiExpiryError(f"{strategy.name}: legs expire on {strategy.expiries}; expiry payoff is only "

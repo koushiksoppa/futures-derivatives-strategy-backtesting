@@ -47,8 +47,35 @@
 * Monte Carlo trade resampling assumes independent trades. Stress ranges are assumptions,
   not calibrated distributions.
 
+## Risk engine (T6)
+* **Models.** GBM paths (no jumps, constant volatility within a path) and GARCH(1,1) with
+  normal innovations only (no Student-t or asymmetric GARCH). On real ES data every normal VaR
+  model has too many 99 % exceptions (see `reports/risk_engine.md`).
+* **Implied volatility.** One flat implied volatility per underlying (or per contract key);
+  stress vol shifts are parallel. No surface, skew or term-structure dynamics; Monte Carlo VaR
+  holds implied volatility constant.
+* **Horizon effects.** Cash, positions and rates are constant over the horizon; no margin
+  calls, financing, rebalancing or intra-horizon hedging. Square-root-of-time scaling is
+  offered for parametric estimates only.
+* **Historical inputs** are Yahoo front-month closes, not roll-adjusted: roll gaps appear as
+  returns in calibration, bootstrap, backtests and historical scenarios.
+* **No option history.** Option-portfolio examples use synthetic NIFTY inputs; no historical
+  option chain is bundled, so option VaR has not been backtested.
+* **Delta-normal VaR** for options is a labelled approximation (no gamma or vega).
+* **Statistical power.** Kupiec / Christoffersen tests have low power on short samples; the
+  Hill estimator depends on the choice of k.
+* **Accounting** uses average cost; FIFO / tax lots are not modelled. Multi-currency
+  portfolios are not aggregated (one currency per snapshot).
+* **Bootstrap speed.** Each bootstrap path draws a history-length index series and keeps the
+  first `horizon` steps (reuse of the existing generators): about 2.5 s for 10,000 paths x 252
+  steps on a 3,000-day history. A horizon-length generator would be ~10x faster but changes
+  seeded outputs.
+* **Not yet implemented** (planned for T7, not started): PSR / DSR, PBO, Newey-West standard
+  errors and portfolio allocation.
+
 ## Engineering
-* Single-instrument strategies. No portfolio-level risk aggregation across strategies.
+* Strategies are single-instrument or multi-leg; portfolio risk aggregation is post-trade
+  (`fdsb.risk.PortfolioSnapshot`), not a pre-trade limit.
 * The tick engine runs at about 50 µs/event in pure Python, so months of MBP-10 data will be
   slow without vectorisation or a compiled core.
 * NSE holidays are not built in: pass the published list or rely on missing data.
